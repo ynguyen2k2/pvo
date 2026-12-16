@@ -1,0 +1,2 @@
+# v0.12 verification
+Chromium/Playwright using inline HTML (file URL blocked by environment). Passed: Japanese batch, language shown in review and item detail, cross-language duplicate isolation, same-language duplicate pause, resume preserves language and remaining text, Vietnamese capture, single capture, 390px mobile selector and no document overflow, no uncaught page errors. Prior v0.11 tests not rerun in this revision. No backend, persistent data, real catalog or Safari/accessibility tests.

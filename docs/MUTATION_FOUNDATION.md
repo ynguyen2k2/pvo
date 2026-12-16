@@ -1,0 +1,22 @@
+# M0 v0.2 — Mutation and history foundation
+
+## Authored source
+- `backend/internal/operations/mutation.go`: transport-independent mutation coordinator. The trusted adapter supplies canonical request bytes (including operation kind, expected heads and all semantic inputs); this canonicalization is not implemented yet. Receipt lookup follows authorization and precedes new-key admission. Identical live receipt replays return the recorded result without running the use case again. Different request, expired or blocked receipt and obsolete restore epoch fail. Complete guard-set comparison and live head checks precede work. Validated outcome and mandatory final-state policy precede the receipt write. No success is returned on runner error, including ambiguous commit.
+- `backend/internal/persistence/mutation.go`: candidate pgx adapter binds all of these actions to the existing transaction-scoped write gate. It locks and checks owner/session rows, checks revision heads, writes a content-free outcome, and does not store the canonical request. The adapter has not compiled against actual pgx in this environment.
+- `backend/db/migrations/00005_restore_epoch.sql`: operational-only restore epoch column. A real restore must revoke sessions and advance the epoch to the next whole UTC second before reopening writes. This is not yet implemented. No domain-table changes.
+- `backend/internal/history/form.go`: initial deterministic version-1 form snapshot codec, separating owner reference from text and carrying text lineage. Supports Unicode and preserves original text; no normalization or provenance inference. Rejects missing required origins, invalid IDs, duplicate origins, blank text, NUL and invalid UTF-8. Compares snapshot including lineage. This is a proposed implementation format, not a full approved serialization contract or history writer.
+
+## Boundaries and failure safety
+- `Work.RequiredHeads` and `Work.ValidateFinal` are trusted domain callbacks, not client input. Every use case must supply its complete dependency closure and invariants; the generic service cannot prove these are complete.
+- The result uses bounded ID/head lists; bulk/truncated outcomes and native-file serializers are not implemented. Receipt cleanup, erasure invalidation, request fingerprint canonicalization, secret storage/rotation and actual receipt lookup HTTP endpoint remain gates.
+- No domain writer is attached to the HTTP router. The three original authentication handlers remain authored but not fully compiled or integrated. The other 68 contract operations remain disabled. No capture or Inbox persistence added yet.
+- Form text lineage includes the owner and form plus supplied copied origins. Other component types, reference/erasure semantics, origin closure verification and persistence of revisions, change sets, heads and live lineage remain required. No proof of complete erasure.
+- Database timestamps are used in candidate authorization and outcome creation. Exact commit timestamp semantics, real lock ordering and auth/restore races must be reviewed in live integration.
+
+## Evidence
+`tests/local-core-results.txt`: Go 1.23 dependency-free module, 19 top-level named tests plus 20 nested cases, race detector and vet passed. New tests cover replay past admission window, mismatched retry, stale/missing/duplicate heads, denied sessions, final-state rejection, blocked/expired/prior-epoch receipts and a simulated lost commit response. Form tests cover Unicode round-trip, deterministic lineage order, invalid inputs and lineage-only differences. Fake runner tests do not establish actual PostgreSQL atomicity.
+
+`tests/baseline-results.txt`, `tests/contract-results.txt`, `tests/normalization-results.txt`: unchanged reference schema and API, 27 representative payload/enum checks, 14 Python normalization fixtures. No independent full OpenAPI validation, code generation, PostgreSQL migration execution, full Go build, React build, recovery drill or performance tests.
+
+## Next integration gate
+Use the README in a disposable local environment: install compatible pinned dependencies, run Goose through migration 00005, run actual PostgreSQL audit and negative tests, generate API/sqlc code and compile full backend/frontend. Then implement a concrete domain write and real revision persistence with atomic receipt integration; verify session and concurrent revision conflicts and commit ambiguity before enabling capture. FR-037/053/055/056/057 remain open. No public deployment or personal data yet.

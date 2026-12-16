@@ -1,0 +1,1 @@
+11 valid fixtures (plus idempotence), 3 rejected invalid fixtures: PASS

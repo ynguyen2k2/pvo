@@ -1,0 +1,22 @@
+# PVO Batch Capture and Inbox — UX v0.11 proposal
+
+User request: paste multiple sentences in one capture session and process them later. This refines FR-025/026 (P0) and supports later FR-027 extraction (P1); ABR-020/022/008/050 still apply. No approved priority, lifecycle, physical schema or API is silently modified.
+
+## Workflow
+- Single capture remains available. Multiple sentences accepts one nonblank line per sentence, shared language and optional type (default Sentence). Preserve raw line text; normalize through the existing server path. Do not split punctuation or combine identities automatically. Proposed bound: 50 lines per session, subject to usability/performance checks. Dialogue remains single capture if line breaks are meaningful.
+- Review the list, then Save sentences. Use existing `/capture/previews` and `/capture/commits` sequentially, with separate plan and idempotency keys for each row. No new domain transaction boundary; each confirmed row is independently atomic. Recheck duplicate candidates against database state including earlier committed rows. Pause on candidate; select specific existing identity, create distinct identity, or skip. Reuse preserves original capture, does not overwrite type/meaning. Preview alone is not a write. Report saved/reused/skipped/failed/pending counts; unknown outcomes reconcile via receipt before next commit. Stop retains already committed rows; offer resume remaining raw lines without resubmitting known successes. Production must safeguard unsaved input across navigation and network failure; prototype retains remaining lines only in memory, not refresh.
+- Inbox is a derived view of effectively active items with no meanings (including untyped items). They are valid knowledge, present in ordinary library and backed up normally; no Draft status. Adding first meaning removes item from this view; not proof all enrichment is complete. Existing enriched item reused during capture does not enter this derived Inbox. If user needs a persistent review queue or manual Done even without meanings, propose explicit review metadata and associated scope/API/schema change separately, not implied by lifecycle. P1 extraction and provenance remain P1.
+- Production Inbox query needs server-side paginated missing-meaning predicate. Existing approved SearchRequest has no such predicate. Proposed additive `enrichmentFilter: any | without_meaning` (default any) on POST /search; validate visibility and stable pagination. Review API delta before implementation, and do not filter just one retrieved page. No new physical table necessary for derived Inbox. Batch capture itself reuses existing endpoints; no bulk endpoint or import priority change. Current v1.0 OpenAPI unchanged.
+
+## Acceptance proposals
+1. Mixed blank/nonblank lines preserve original text and order; no automatic punctuation splitting. Blank-only/over-limit blocked.
+2. One batch action saves independent new items; candidates within batch and library require explicit resolution, no auto merge.
+3. Stop/validation/network/conflict preserves confirmed results, displays unsaved rows and supports safe retry; no premature success, each committed row has appropriate revision/history.
+4. Inbox contains active no-meaning items after capture, excludes enriched/hidden items, supports opening editor and returning; all captured items remain searchable normally.
+5. Existing single capture, desktop/mobile, keyboard and accessibility remain supported.
+
+Prototype: in-memory simulated data only, approximate text matching, no backend/persistence, auth or receipt tests. Browser tests validate selected interactions, not production integrity. Full implementation gates remain.
+
+
+## v0.12 — Batch language selection
+One required shared language per batch, default English; each row retains that language through preview, duplicate resolution, save and resume. Match candidates only within the selected language. Display saved language in Inbox and item detail. Single capture shares the selector. Production uses stable language IDs from GET /catalog and existing capture request schemas; the approved seed currently contains only English. Japanese and Vietnamese are demo options, proposed additive catalog seeds before multilingual release, not yet approved or deployed. No database structure or API contract change for language selection. Mixed-language batches can be split into separate batches; no automatic detection.

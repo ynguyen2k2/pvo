@@ -1,0 +1,117 @@
+name: PVO backend verification
+
+'on':
+  push:
+    branches: ['main', 'backend/**']
+    paths:
+      - 'backend/**'
+      - 'api/**'
+      - 'infra/**'
+      - 'tests/**'
+      - 'docs/baselines/**'
+      - '.github/workflows/backend-ci.yml'
+  pull_request:
+    branches: ['main']
+    paths:
+      - 'backend/**'
+      - 'api/**'
+      - 'infra/**'
+      - 'tests/**'
+      - 'docs/baselines/**'
+      - '.github/workflows/backend-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Build and test M0 (disposable PostgreSQL)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: pvo_ci
+          POSTGRES_PASSWORD: pvo_ci_disposable_only
+          POSTGRES_DB: pvo_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd 'pg_isready -U pvo_ci -d pvo_ci'
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 12
+    env:
+      PVO_DATABASE_URL: postgres://pvo_ci:pvo_ci_disposable_only@127.0.0.1:5432/pvo_ci?sslmode=disable
+      PVO_TEST_DATABASE_URL: postgres://pvo_ci:pvo_ci_disposable_only@127.0.0.1:5432/pvo_ci?sslmode=disable
+      PVO_DISPOSABLE_DB: 'YES'
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate approved baselines and OpenAPI
+        run: |
+          python -m pip install 'PyYAML==6.0.2' 'jsonschema==4.23.0' 'openapi-spec-validator==0.7.2'
+          python tests/verify_baseline.py
+          python api/verify_contract.py
+          python -m openapi_spec_validator api/openapi.yaml
+      - name: Generate Go API and SQL adapters (no frontend)
+        working-directory: backend
+        run: |
+          go version
+          go mod tidy
+          go run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.29.0 generate
+          (cd internal/generated/api && go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.4.1 -config oapi-codegen.yaml ../../../../api/openapi.yaml)
+          go mod tidy
+      - name: Compile and statically check backend
+        working-directory: backend
+        run: |
+          go vet ./...
+          go build -trimpath -o "$RUNNER_TEMP/pvo-dev" ./cmd/pvo
+      - name: Apply reviewed migrations and audit disposable database
+        run: |
+          bash infra/scripts/migrate-dev.sh
+          command -v psql >/dev/null || (sudo apt-get update && sudo apt-get install -y postgresql-client)
+          bash infra/scripts/audit-dev.sh
+      - name: Run Go tests including PostgreSQL history rollback
+        working-directory: backend
+        run: |
+          go test -race -count=1 -v ./...
+          go test -count=1 -v ./internal/persistence -run '^TestFormHistoryPostgresRollback$'
+      - name: Start loopback API and verify health and readiness
+        shell: bash
+        run: |
+          export PVO_DEV_ONLY=1 PVO_ORIGIN=http://localhost:5173
+          export PVO_ADDR=127.0.0.1:8080
+          export PVO_CSRF_KEY="$(openssl rand -base64 32)"
+          "$RUNNER_TEMP/pvo-dev" > "$RUNNER_TEMP/pvo-ci-server.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true' EXIT
+          for attempt in {1..30}; do
+            if curl --silent --fail http://127.0.0.1:8080/healthz >/dev/null && curl --silent --fail http://127.0.0.1:8080/readyz >/dev/null; then
+              echo 'Development API health and database readiness passed.'
+              exit 0
+            fi
+            if ! kill -0 "$pid" 2>/dev/null; then cat "$RUNNER_TEMP/pvo-ci-server.log"; exit 1; fi
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/pvo-ci-server.log"
+          exit 1
+      - name: Archive development-only binary and generated dependency lock
+        uses: actions/upload-artifact@v4
+        with:
+          name: pvo-m0-linux-dev
+          path: |
+            ${{ runner.temp }}/pvo-dev
+            backend/go.mod
+            backend/go.sum
+          if-no-files-found: error
+          retention-days: 7
