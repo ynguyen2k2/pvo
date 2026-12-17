@@ -1,0 +1,4 @@
+71 operations; 71 method/path pairs; 60 paths; 119 schemas; 1307 local reference occurrences resolved.
+20 JSON-schema smoke fixtures passed (10 valid / 10 invalid).
+FastAPI OpenAPI object model validation passed.
+Cross-field domain invariants, full OAS validation, generators, Go/SQL runtime not tested by this script.
