@@ -11,7 +11,12 @@ import { workspacePath } from './routes';
 import type { ComponentProps } from 'react';
 import type { Session } from '../features/auth/api';
 
-export function WorkspaceRoutes(props: ComponentProps<typeof WorkspaceLayout> & { session: Session }) {
+const ignoreUnauthorized = () => {};
+
+export function WorkspaceRoutes({ session, onUnauthorized = ignoreUnauthorized, ...layout }: ComponentProps<typeof WorkspaceLayout> & {
+  session?: Session;
+  onUnauthorized?: () => void;
+}) {
   const [client] = useState(() => new QueryClient({
     defaultOptions: {
       queries: { retry: false, gcTime: 60_000 },
@@ -25,14 +30,14 @@ export function WorkspaceRoutes(props: ComponentProps<typeof WorkspaceLayout> & 
     client.clear();
   }, [client]);
 
-  const session = useMemo(() => ({ csrf: props.session.csrfToken, onUnauthorized: props.onUnauthorized }),
-    [props.session.csrfToken, props.onUnauthorized]);
+  const csrf = session?.csrfToken ?? '';
+  const context = useMemo(() => ({ csrf, onUnauthorized }), [csrf, onUnauthorized]);
 
   return (
     <QueryClientProvider client={client}>
-      <WorkspaceSessionContext.Provider value={session}>
+      <WorkspaceSessionContext.Provider value={context}>
         <Routes>
-          <Route element={<WorkspaceLayout {...props} />}>
+          <Route element={<WorkspaceLayout {...layout} />}>
             <Route element={<SearchLayout />}>
               <Route path="/library" element={<KnowledgeSearch key="library" kind="library" />} />
               <Route path="/inbox" element={<KnowledgeSearch key="inbox" kind="inbox" />} />

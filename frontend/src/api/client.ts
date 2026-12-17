@@ -1,6 +1,8 @@
 import type { components } from './generated';
+import { pagesPreview } from '../app/runtime';
 
 export function request(path: `/${string}`, options: RequestInit = {}) {
+  if (pagesPreview) return Promise.reject(new Error('The public preview has no API connection.'));
   return fetch('/api/v1' + path, { ...options, credentials: 'same-origin', cache: 'no-store' });
 }
 

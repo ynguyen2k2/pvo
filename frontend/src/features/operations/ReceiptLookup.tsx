@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useWorkspaceSession } from '../auth/workspace-session';
 import { useApiQuery } from '../../api/query';
+import { pagesPreview } from '../../app/runtime';
 import { getReceipt, type Receipt } from './api';
 
 const receiptStates: Record<Receipt['state'], string> = {
@@ -34,9 +35,9 @@ export function ReceiptLookup() {
         <label htmlFor="receipt-key">Receipt key</label>
         <div className="input-actions">
           <input id="receipt-key" value={key} onChange={event => setKey(event.target.value)}
-            spellCheck={false} autoComplete="off" required maxLength={49} pattern="[0-9]{8}T[0-9]{6}Z_[0-9a-f]{32}"
+            disabled={pagesPreview} spellCheck={false} autoComplete="off" required maxLength={49} pattern="[0-9]{8}T[0-9]{6}Z_[0-9a-f]{32}"
             aria-describedby="receipt-format" />
-          <button type="submit">Check</button>
+          <button type="submit" disabled={pagesPreview}>Check</button>
         </div>
         <p className="description field-hint" id="receipt-format">Use the key shown for the original request.</p>
       </form>
@@ -46,7 +47,7 @@ export function ReceiptLookup() {
         {resource.data.state === 'unknown_or_expired' && <p>This status cannot confirm whether the original request was saved. Check its outcome before retrying.</p>}
         {resource.data.operationId && <p className="operation-id">Operation ID {resource.data.operationId}</p>}
       </div>}
-      {resource.status === 'phase' && <p role="status">Receipt lookup is unavailable in the current backend phase.</p>}
+      {resource.status === 'phase' && <p role="status">Receipt lookup is unavailable {pagesPreview ? 'in this preview' : 'in the current backend phase'}.</p>}
       {resource.status === 'invalid' && <p role="alert">Enter a valid receipt key.</p>}
       {resource.status === 'missing' && <p role="alert">The receipt endpoint is unavailable.</p>}
       {resource.status === 'error' && <div className="area-state">

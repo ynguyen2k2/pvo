@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useQuery, type QueryKey } from '@tanstack/react-query';
 import { ApiError } from './client';
+import { pagesPreview } from '../app/runtime';
 
 type Resource<T> =
   | { status: 'loading' }
@@ -17,7 +18,7 @@ export function useApiQuery<T>(options: {
   const query = useQuery({
     queryKey: options.key,
     queryFn: ({ signal }) => options.load(signal),
-    enabled: options.enabled,
+    enabled: !pagesPreview && options.enabled !== false,
     gcTime: options.gcTime,
   });
   const { onUnauthorized } = options;
@@ -28,7 +29,9 @@ export function useApiQuery<T>(options: {
   }, [error, onUnauthorized]);
 
   let resource: Resource<T>;
-  if (error?.status === 401 || query.isPending || (query.isError && query.isFetching)) {
+  if (pagesPreview) {
+    resource = { status: 'phase' };
+  } else if (error?.status === 401 || query.isPending || (query.isError && query.isFetching)) {
     resource = { status: 'loading' };
   } else if (query.isSuccess) {
     resource = { status: 'ready', data: query.data };
@@ -42,5 +45,5 @@ export function useApiQuery<T>(options: {
     resource = { status: 'error' };
   }
 
-  return { resource, retry: () => { void query.refetch(); } };
+  return { resource, retry: () => { if (!pagesPreview) void query.refetch(); } };
 }

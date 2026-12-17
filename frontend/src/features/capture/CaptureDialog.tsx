@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { getCatalog } from './api';
 import { useApiQuery } from '../../api/query';
+import { pagesPreview } from '../../app/runtime';
+import { useWorkspaceSession } from '../auth/workspace-session';
 
-export function CaptureDialog({ open, onClose, onUnauthorized }: {
-  open: boolean;
-  onClose: () => void;
-  onUnauthorized: () => void;
-}) {
+export function CaptureDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { onUnauthorized } = useWorkspaceSession();
   const dialog = useRef<HTMLDialogElement>(null);
   const [mode, setMode] = useState<'single' | 'batch'>('single');
   const [single, setSingle] = useState('');
@@ -44,7 +43,7 @@ export function CaptureDialog({ open, onClose, onUnauthorized }: {
           <option value="" disabled>{resource.status === 'loading' ? 'Loading languages…' : 'Select a language'}</option>
           {languages.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
         </select>
-        {resource.status === 'phase' && <small role="status">The language catalog is unavailable in the current backend phase.</small>}
+        {resource.status === 'phase' && <small role="status">{pagesPreview ? 'The preview has no language catalog.' : 'The language catalog is unavailable in the current backend phase.'}</small>}
         {['error', 'invalid', 'missing'].includes(resource.status) && <div>
           <p role="alert">Could not load languages.</p>
           <button type="button" className="secondary" onClick={retry}>Retry</button>
@@ -61,7 +60,9 @@ export function CaptureDialog({ open, onClose, onUnauthorized }: {
         {rowCount > 50 && <p role="alert">Split the draft into batches of at most 50 expressions.</p>}
       </div>}
       <p id="capture-status" className="area-state">
-        Preview and save are unavailable in M0. Your draft stays here until you reload the page or sign out.
+        {pagesPreview
+          ? 'You can try the draft controls. Drafts stay in this tab until you reload or close it.'
+          : 'Preview and save are unavailable in M0. Your draft stays here until you reload the page or sign out.'}
       </p>
       <button type="button" disabled>Preview</button>
     </dialog>

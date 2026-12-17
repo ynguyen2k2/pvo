@@ -2,6 +2,7 @@ import { Link, useLocation, useParams } from 'react-router';
 import { useWorkspaceSession } from '../auth/workspace-session';
 import { itemIdPattern } from '../../app/routes';
 import { useApiQuery } from '../../api/query';
+import { pagesPreview } from '../../app/runtime';
 import { getItem } from './api';
 
 export function ExpressionPage() {
@@ -25,7 +26,7 @@ export function ExpressionPage() {
       </h1>
       {!valid && <p role="alert">This expression link is invalid.</p>}
       {valid && resource.status === 'loading' && <p role="status">Loading expression…</p>}
-      {resource.status === 'phase' && <p role="status">Expression details are unavailable in the current backend phase.</p>}
+      {resource.status === 'phase' && <p role="status">Expression details are unavailable {pagesPreview ? 'in this preview' : 'in the current backend phase'}.</p>}
       {resource.status === 'missing' && <p role="status">This expression is no longer available.</p>}
       {(resource.status === 'error' || resource.status === 'invalid') && <div>
         <p role="alert">Could not load this expression.</p>

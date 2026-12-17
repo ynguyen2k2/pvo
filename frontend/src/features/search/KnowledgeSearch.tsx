@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { useWorkspaceSession } from '../auth/workspace-session';
 import { useApiQuery } from '../../api/query';
+import { pagesPreview } from '../../app/runtime';
 import { searchKnowledge, type SearchRequest } from './api';
 import { useSearchViews, type SearchKind } from './SearchLayout';
 
@@ -50,17 +51,17 @@ export function KnowledgeSearch({ kind }: { kind: SearchKind }) {
       <form className="search-form" onSubmit={submit}>
         <label htmlFor="knowledge-query">Search {title}</label>
         <div className="input-actions">
-          <input id="knowledge-query" type="search" value={draft} maxLength={4096}
+          <input id="knowledge-query" type="search" value={draft} maxLength={4096} disabled={pagesPreview}
             onChange={event => {
               const value = event.target.value;
               update(kind, view => ({ ...view, draft: value }));
             }} />
-          <button type="submit">Search</button>
+          <button type="submit" disabled={pagesPreview}>Search</button>
         </div>
       </form>
       {resource.status === 'loading' && <p role="status">Loading expressions…</p>}
       {resource.status === 'phase' && <p className="area-state" role="status">
-        {inbox ? 'Inbox' : 'Library search'} is unavailable in the current backend phase.
+        {inbox ? 'Inbox' : 'Library search'} is unavailable {pagesPreview ? 'in this preview' : 'in the current backend phase'}.
       </p>}
       {resource.status === 'error' && <div className="area-state">
         <p role="alert">Could not load expressions.</p>
