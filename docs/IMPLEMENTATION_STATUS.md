@@ -1,5 +1,13 @@
 # M0 implementation status
 
+## Prototype preview under `frontend/`
+
+The public UI is maintained in `frontend/preview/index.html` and rendered directly at the GitHub Pages root. The former top-level `react/` output and standalone frontend workflow were removed. The React source and production build remain in `frontend/`. The integration branch verifies its TypeScript generation and build in backend CI.
+
+The preview follows the standalone prototype and keeps its existing Collection Studio, Profile and settings flows. The revised UI adds in-row clear text and language controls, removes internal design labels, and remembers theme, density and language defaults. Profile and password interactions use sample data.
+
+Edge 159.0.4402.55 verified reload persistence for appearance and both language defaults, the Collection Studio controls, sample profile and password interactions, and layout at 320 px. The Go API and M0 acceptance gates are unchanged.
+
 ## React profile, preferences and Collection Studio
 
 The React preview now includes Profile, sample name and email editing, a sample password-change flow and Collection Studio. The published workspace uses synthetic vocabulary. The standalone design is kept at the site root and under the preview's prototype path.
