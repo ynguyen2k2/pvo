@@ -4,17 +4,18 @@ import { useApiQuery } from '../../api/query';
 import { pagesPreview } from '../../app/runtime';
 import { sampleCatalog, sampleDuplicate } from '../../preview/sample-data';
 import { useWorkspaceSession } from '../auth/workspace-session';
+import { usePreferences } from '../preferences/preferences';
 
 export function CaptureDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { onUnauthorized } = useWorkspaceSession();
+  const { preferences, update } = usePreferences();
   const dialog = useRef<HTMLDialogElement>(null);
   const [mode, setMode] = useState<'single' | 'batch'>('single');
   const [single, setSingle] = useState('');
   const [batch, setBatch] = useState('');
-  const [language, setLanguage] = useState('');
   const [reviewed, setReviewed] = useState(false);
   const { resource, retry } = useApiQuery({
-    key: ['catalog'], load: getCatalog, enabled: open, onUnauthorized,
+    key: ['catalog'], load: getCatalog, enabled: open && !pagesPreview, onUnauthorized,
   });
 
   useEffect(() => {
@@ -26,7 +27,8 @@ export function CaptureDialog({ open, onClose }: { open: boolean; onClose: () =>
   }, [open]);
 
   const languages = pagesPreview ? sampleCatalog.languages : resource.status === 'ready' ? resource.data.languages : [];
-  const selected = languages.find(option => option.id === language) ?? languages.find(option => option.code === 'en');
+  const selected = languages.find(option => option.code === preferences.captureLanguage)
+    ?? languages.find(option => option.code === 'en');
   const batchRows = batch.split(/\r?\n/).filter(line => line.trim());
   const draftRows = mode === 'single' ? [single].filter(line => line.trim()) : batchRows;
   const rowCount = batchRows.length;
@@ -46,7 +48,11 @@ export function CaptureDialog({ open, onClose }: { open: boolean; onClose: () =>
       <div className="capture-field">
         <label htmlFor="capture-language">Language</label>
         <select id="capture-language" value={selected?.id ?? ''} disabled={languages.length === 0}
-          onChange={event => { setLanguage(event.target.value); setReviewed(false); }}>
+          onChange={event => {
+            const option = languages.find(language => language.id === event.target.value);
+            if (option) update({ captureLanguage: option.code });
+            setReviewed(false);
+          }}>
           <option value="" disabled>{resource.status === 'loading' ? 'Loading languages…' : 'Select a language'}</option>
           {languages.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
         </select>

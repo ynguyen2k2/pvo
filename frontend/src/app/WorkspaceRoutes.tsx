@@ -6,6 +6,9 @@ import { ReceiptLookup } from '../features/operations/ReceiptLookup';
 import { SearchLayout } from '../features/search/SearchLayout';
 import { KnowledgeSearch } from '../features/search/KnowledgeSearch';
 import { VocabularyPage } from '../features/vocabulary/VocabularyPage';
+import { CollectionStudio } from '../features/capture/CollectionStudio';
+import { PasswordPage, ProfilePage } from '../features/profile/ProfilePage';
+import { SettingsPage } from '../features/preferences/SettingsPage';
 import { WorkspaceLayout } from './WorkspaceLayout';
 import { WorkspaceSessionContext } from '../features/auth/workspace-session';
 import { workspacePath } from './routes';
@@ -46,6 +49,11 @@ export function WorkspaceRoutes({ session, onUnauthorized = ignoreUnauthorized, 
             </Route>
             <Route path="/vocabulary" element={<VocabularyPage />} />
             <Route path="/operations" element={<ReceiptLookup />} />
+            <Route path="/collection" element={<CollectionStudio />} />
+            <Route path="/profile" element={<ProfilePage />} />
+            <Route path="/profile/password" element={<PasswordPage />} />
+            <Route path="/settings" element={<SettingsPage />} />
+            <Route path="/languages" element={<SettingsPage key="languages" languagesOnly />} />
           </Route>
           <Route path="/login" element={<Navigate to={workspacePath(location.state?.returnTo)} replace />} />
           <Route path="*" element={<Navigate to="/library" replace />} />
