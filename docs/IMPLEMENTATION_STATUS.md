@@ -1,5 +1,9 @@
 # M0 implementation status
 
+## Local and GitHub synchronization — 2026-12-17
+
+The integration branch brings the GitHub React source and Pages snapshot together with the local M0 backend work. The Windows Go build and tests, React production build, approved OpenAPI validation, and disposable PostgreSQL 18.7 mutation suite passed. The [first hosted integration run](https://github.com/ynguyen2k2/pvo/actions/runs/50071247597) passed migrations, generation and builds before the audit tried to use a Unix socket. The audit now passes the database URL explicitly to `psql --dbname`, keeping the reference SQL and failure checks intact. The five M0 acceptance groups remain open.
+
 ## Integration handoff verification — 2026-12-17
 
 - Fetched `origin/integration/codex-handoff` in the existing Windows repository. The local and remote integration tips matched at `d3dc221`. The index, the pre-existing local work and the 16 local-only commits on `master` were preserved. The backend parent's [GitHub Actions run](https://github.com/ynguyen2k2/pvo/actions/runs/49861510650) passed baseline and OpenAPI validation and failed at sqlc generation before migrations. The local workflow already moves migrations before generation. That order passed the local generator comparison. The integration tip had no push-triggered backend run.
