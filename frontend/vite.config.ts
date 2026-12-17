@@ -1,22 +1,15 @@
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 
-function copyPrototype(): Plugin {
-  const source = process.env.PVO_PROTOTYPE_SOURCE
-    ? resolve(process.env.PVO_PROTOTYPE_SOURCE)
-    : fileURLToPath(new URL('../index.html', import.meta.url));
-  const fileName = 'prototype/index.html';
-
+function servePublicPreview(): Plugin {
+  const source = new URL('./preview/index.html', import.meta.url);
   return {
-    name: 'pvo-copy-prototype',
-    generateBundle() {
-      this.emitFile({ type: 'asset', fileName, source: readFileSync(source) });
-    },
+    name: 'pvo-public-preview',
     configureServer(server) {
-      server.middlewares.use('/' + fileName, (_request, response) => {
+      server.middlewares.use((request, response, next) => {
+        const path = request.url?.split('?')[0];
+        if (path !== '/' && path !== '/prototype/index.html' && path !== '/preview/') return next();
         response.setHeader('Content-Type', 'text/html; charset=utf-8');
         response.end(readFileSync(source));
       });
@@ -25,7 +18,7 @@ function copyPrototype(): Plugin {
 }
 
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), mode === 'pages-preview' && copyPrototype()],
+  plugins: [react(), mode === 'pages-preview' && servePublicPreview()],
   server: {
     host: '127.0.0.1',
     port: 5173,

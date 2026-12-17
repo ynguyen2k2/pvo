@@ -1,1 +1,1 @@
-export const pagesPreview = ['pages-preview', 'workspace-preview'].includes(import.meta.env.MODE);
+export const pagesPreview = import.meta.env.MODE === 'workspace-preview';

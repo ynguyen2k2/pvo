@@ -1,6 +1,6 @@
 # PVO React workspace
 
-The root `index.html` is the standalone design prototype. This folder contains the React, TypeScript and Vite app, which uses cookie-backed sessions and generated API v1.1 types. The app contains no demo vocabulary and keeps capture drafts in memory.
+The public prototype is maintained in `preview/index.html`. This folder also contains the React, TypeScript and Vite app, which uses cookie-backed sessions and generated API v1.1 types. Its production build uses the Go API and keeps capture drafts in memory.
 
 ## Local development
 
@@ -8,7 +8,7 @@ Run the Go development API on `127.0.0.1:8080` with `PVO_ORIGIN=http://localhost
 
 ## GitHub Pages preview
 
-The Pages preview opens the React workspace with sample vocabulary and browser preferences. The standalone prototype is available at the site root and under `react/prototype/`. GitHub Actions verifies the prototype copies match. Run `npm run dev -- --mode pages-preview` for the same React preview locally. The regular app uses the Go API.
+GitHub Pages renders the HTML prototype directly at the site root using the source in `frontend/preview/index.html`. Run `npm run dev -- --mode pages-preview` to open the same prototype locally. The source uses synthetic vocabulary and keeps the prototype's existing layout and interactions.
 
 ## Frontend structure
 
@@ -32,6 +32,6 @@ The browser routes are `/login`, `/library`, `/inbox`, `/items/:id`, and `/opera
 Backend source and local verification changes are tracked separately from the frontend review branch. The frontend build can run independently. The authenticated flows need a compatible Go backend. For the current implementation evidence, see [Implementation status](../docs/IMPLEMENTATION_STATUS.md).
 ## Browser preferences
 
-Appearance and the default capture language persist in browser storage for this origin. Quick Capture and Collection Studio use the same default language. Production validates it against the live catalog before using it. Private profile values, passwords and vocabulary drafts are excluded from browser storage.
+The public prototype remembers appearance and language defaults in browser storage for this origin. Profile edits and passwords stay in the demo session. A user can explicitly save a prototype draft checkpoint for the current tab.
 
-The public React preview uses sample data. The Profile name and email and the Change password form illustrate the proposed account experience. Production uses the existing owner session and operator-managed password reset. Its profile and credential data need approved API support before they can be edited in the browser.
+The React workspace also keeps appearance and default capture language in browser storage, and checks supported languages against the live catalog. Production uses the existing owner session and operator-managed password reset. Profile and credential changes need approved API support before they can be edited in the browser.
