@@ -1,0 +1,2 @@
+# Approved baseline — 2026-12-15
+Owner approved UX v1.0 based on v0.13, UX-D01–10, Impeccable, multilingual capture, derived Inbox, additive API v1.1 and ja/vi seeds. All earlier approved requirements, architecture and physical design remain binding. Archived candidate documents retain original wording; this record supersedes their pending-approval labels only. No implementation or release verification gate is waived. The operational DDL and initial tool pins are implementation candidates, not additional approved architecture decisions.

@@ -1,0 +1,47 @@
+Offline normalization: go version go1.23.2 linux/amd64; toolchain bundled x/text v0.16.0
+=== RUN   TestCanonicalReference
+=== RUN   TestCanonicalReference/__take__off__
+=== RUN   TestCanonicalReference/café
+=== RUN   TestCanonicalReference/US
+=== RUN   TestCanonicalReference/us
+=== RUN   TestCanonicalReference/don’t
+=== RUN   TestCanonicalReference/don't
+=== RUN   TestCanonicalReference/A:_Hi.___B:_Hello.
+=== RUN   TestCanonicalReference/color
+=== RUN   TestCanonicalReference/colour
+=== RUN   TestCanonicalReference/日本語
+=== RUN   TestCanonicalReference/A__B
+=== RUN   TestCanonicalReference/_____Xin_chào.___
+=== RUN   TestCanonicalReference/_日本語_です。_
+=== RUN   TestCanonicalReference/A\x1c\x1d\x1e\x1fB
+=== RUN   TestCanonicalReference/A_B_C
+=== RUN   TestCanonicalReference/A_B
+=== RUN   TestCanonicalReference/a͏b
+=== RUN   TestCanonicalReference/___A_____B___
+=== RUN   TestCanonicalReference/가
+--- PASS: TestCanonicalReference (0.00s)
+    --- PASS: TestCanonicalReference/__take__off__ (0.00s)
+    --- PASS: TestCanonicalReference/café (0.00s)
+    --- PASS: TestCanonicalReference/US (0.00s)
+    --- PASS: TestCanonicalReference/us (0.00s)
+    --- PASS: TestCanonicalReference/don’t (0.00s)
+    --- PASS: TestCanonicalReference/don't (0.00s)
+    --- PASS: TestCanonicalReference/A:_Hi.___B:_Hello. (0.00s)
+    --- PASS: TestCanonicalReference/color (0.00s)
+    --- PASS: TestCanonicalReference/colour (0.00s)
+    --- PASS: TestCanonicalReference/日本語 (0.00s)
+    --- PASS: TestCanonicalReference/A__B (0.00s)
+    --- PASS: TestCanonicalReference/_____Xin_chào.___ (0.00s)
+    --- PASS: TestCanonicalReference/_日本語_です。_ (0.00s)
+    --- PASS: TestCanonicalReference/A\x1c\x1d\x1e\x1fB (0.00s)
+    --- PASS: TestCanonicalReference/A_B_C (0.00s)
+    --- PASS: TestCanonicalReference/A_B (0.00s)
+    --- PASS: TestCanonicalReference/a͏b (0.00s)
+    --- PASS: TestCanonicalReference/___A_____B___ (0.00s)
+    --- PASS: TestCanonicalReference/가 (0.00s)
+=== RUN   TestInvalidText
+--- PASS: TestInvalidText (0.00s)
+=== RUN   TestStreamSafeGuard
+--- PASS: TestStreamSafeGuard (0.00s)
+PASS
+ok  	pvo.local/backend/internal/normalization	1.015s

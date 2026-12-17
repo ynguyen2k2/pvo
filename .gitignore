@@ -1,0 +1,14 @@
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.dump
+*.age
+*.log
+node_modules/
+dist/
+backend/pvo
+backend/pvo.exe
+__pycache__/
+backups/

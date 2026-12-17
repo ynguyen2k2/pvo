@@ -1,0 +1,32 @@
+-- Diagnostic candidate. Run on isolated DB after seed and fixtures; zero rows expected.
+-- Not a substitute for commit-time transaction checks, ancestry validation or semantic decisions.
+SET search_path = pvo, public;
+WITH payload AS (
+ SELECT id,'item' AS kind FROM knowledge_item UNION ALL SELECT id,'meaning' FROM meaning UNION ALL SELECT id,'usage' FROM usage
+ UNION ALL SELECT id,'form' FROM form UNION ALL SELECT id,'capture' FROM capture_record UNION ALL SELECT id,'value' FROM classification_value
+ UNION ALL SELECT id,'relationship' FROM linguistic_relationship UNION ALL SELECT id,'fragment' FROM example_fragment UNION ALL SELECT id,'source' FROM source
+ UNION ALL SELECT id,'occurrence' FROM source_occurrence UNION ALL SELECT id,'media' FROM media_reference
+)
+SELECT 'identity_payload' AS violation, i.id FROM identity i LEFT JOIN payload p ON p.id=i.id GROUP BY i.id,i.kind,i.disposition
+HAVING (i.disposition='live' AND (count(p.id)<>1 OR count(p.id) FILTER (WHERE p.kind=i.kind)<>1)) OR (i.disposition<>'live' AND count(p.id)>0);
+SELECT 'node_roles' AS violation,n.id FROM knowledge_node n LEFT JOIN knowledge_item k ON k.id=n.id LEFT JOIN meaning m ON m.id=n.id LEFT JOIN usage u ON u.id=n.id LEFT JOIN semantic_context c ON c.id=n.id
+WHERE num_nonnulls(k.id,m.id,u.id)<>1 OR ((c.id IS NOT NULL) <> (m.id IS NOT NULL OR u.id IS NOT NULL));
+SELECT 'assignment_missing_or_not_explicit' AS violation,av.context_id FROM assignment_value av JOIN classification_value v ON v.id=av.value_id LEFT JOIN classification_assignment a ON a.context_id=av.context_id AND a.dimension_id=v.dimension_id WHERE a.state IS DISTINCT FROM 'explicit';
+SELECT 'assignment_state_or_count' AS violation,a.context_id FROM classification_assignment a JOIN classification_dimension d ON d.id=a.dimension_id JOIN context_owner o ON o.context_id=a.context_id LEFT JOIN assignment_value av ON av.context_id=a.context_id LEFT JOIN classification_value v ON v.id=av.value_id AND v.dimension_id=d.id GROUP BY a.context_id,a.dimension_id,a.state,d.max_values,d.usage_inherits,o.parent_meaning_id
+HAVING (a.state='explicit' AND (count(v.id)=0 OR (d.max_values IS NOT NULL AND count(v.id)>d.max_values))) OR (a.state<>'explicit' AND count(v.id)>0) OR (a.state='inherited' AND (o.parent_meaning_id IS NULL OR NOT d.usage_inherits));
+SELECT 'incompatible_set' AS violation,e.context_id FROM effective_value e JOIN classification_value v ON v.id=e.value_id JOIN classification_dimension d ON d.id=e.dimension_id GROUP BY e.context_id,d.code HAVING (d.code='mode' AND bool_or(v.label='Neutral') AND count(*)>1) OR (d.code='dialect' AND bool_or(v.label='General') AND count(*)>1);
+SELECT 'inactive_or_incompatible_dialect' AS violation,e.context_id FROM effective_value e JOIN classification_value v ON v.id=e.value_id JOIN classification_dimension d ON d.id=v.dimension_id JOIN context_owner o ON o.context_id=e.context_id JOIN knowledge_item k ON k.id=o.item_id WHERE v.status='inactive' OR (d.code='dialect' AND NOT EXISTS (SELECT 1 FROM dialect_language dl WHERE dl.value_id=v.id AND dl.language_id=k.language_id));
+SELECT 'invalid_edge' AS violation,r.id FROM linguistic_relationship r JOIN relationship_type t ON t.id=r.type_id JOIN identity s ON s.id=r.source_id JOIN identity d ON d.id=r.target_id WHERE
+(t.direction='symmetric' AND r.source_id>r.target_id)
+OR (t.code IN ('contains','derived_from','inflected_form_of','variant_of') AND (s.kind<>'item' OR d.kind<>'item'))
+OR (t.code IN ('synonym_of','near_synonym_of','antonym_of','broader_than') AND (s.kind<>'meaning' OR d.kind<>'meaning'))
+OR (t.code='follows_pattern' AND (s.kind NOT IN ('item','usage') OR d.kind<>'item' OR NOT EXISTS (SELECT 1 FROM item_type it JOIN knowledge_type kt ON kt.id=it.type_id WHERE it.item_id=r.target_id AND kt.code='pattern')))
+OR (t.code='example_of' AND (s.kind<>'item' OR NOT EXISTS (SELECT 1 FROM item_type it JOIN knowledge_type kt ON kt.id=it.type_id WHERE it.item_id=r.source_id AND kt.code NOT IN ('grammar_rule','comparison'))));
+WITH RECURSIVE edges AS (SELECT t.cycle_family AS family,r.source_id AS a,r.target_id AS b FROM linguistic_relationship r JOIN relationship_type t ON t.id=r.type_id WHERE t.cycle_family IS NOT NULL), paths(family,a,b) AS (SELECT family,a,b FROM edges UNION SELECT p.family,p.a,e.b FROM paths p JOIN edges e ON e.family=p.family AND e.a=p.b) SELECT 'hierarchy_cycle' AS violation,a FROM paths WHERE a=b;
+SELECT 'invalid_redirect' AS violation,r.retired_id FROM identity_redirect r JOIN identity a ON a.id=r.retired_id JOIN identity b ON b.id=r.successor_id WHERE a.disposition<>'merged' OR a.kind NOT IN ('item','meaning','usage') OR a.kind<>b.kind OR b.disposition NOT IN ('live','merged');
+WITH RECURSIVE paths(a,b) AS (SELECT retired_id,successor_id FROM identity_redirect UNION SELECT p.a,r.successor_id FROM paths p JOIN identity_redirect r ON r.retired_id=p.b) SELECT 'redirect_cycle' AS violation,a FROM paths WHERE a=b;
+WITH RECURSIVE paths(a,b) AS (SELECT id,predecessor_id FROM revision WHERE predecessor_id IS NOT NULL UNION SELECT p.a,r.predecessor_id FROM paths p JOIN revision r ON r.id=p.b WHERE r.predecessor_id IS NOT NULL) SELECT 'revision_cycle' AS violation,a FROM paths WHERE a=b;
+SELECT 'invalid_revision_head' AS violation,i.id FROM identity i LEFT JOIN revision_head h ON h.subject_id=i.id WHERE (i.kind IN ('item','meaning','usage','form','value','relationship','source','occurrence') AND i.disposition='live' AND h.subject_id IS NULL) OR (h.subject_id IS NOT NULL AND (i.disposition<>'live' OR i.kind NOT IN ('item','meaning','usage','form','value','relationship','source','occurrence')));
+SELECT 'invalid_retention' AS violation,r.id FROM revision r JOIN revision_component c ON c.revision_id=r.id JOIN identity i ON i.id=r.subject_id WHERE (r.retention='marker' AND c.component_state='retained') OR (i.disposition='erased' AND c.component_state='retained') OR (r.retention='complete' AND c.component_state='redacted');
+SELECT 'erased_origin_in_retained_component' AS violation,c.revision_id FROM revision_component c JOIN revision_component_origin o ON o.revision_id=c.revision_id AND o.component_key=c.component_key JOIN identity i ON i.id=o.origin_id WHERE c.component_state='retained' AND i.disposition='erased';
+SELECT 'erased_live_origin' AS violation,o.container_id FROM live_content_origin o JOIN identity i ON i.id=o.origin_id JOIN identity c ON c.id=o.container_id WHERE i.disposition='erased' OR c.disposition<>'live';

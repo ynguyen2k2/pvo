@@ -1,0 +1,8 @@
+001_schema.sql 59865f3e492cfe22496a15a9d5677d23057782d7f48d9c9a66063097969ac19d
+002_seed.sql 147801f4e352fdba4c5ff60d3b1ce551293c9edcc16d68bd8254115d182a6703
+003_integrity_audit.sql eead4a480f37cb4a32389417a98470e2145b1e3fe5f401b0d95f8f1de205a16d
+normalization_reference.py 5ec2524a90a4ad7cf3e4543b01feca4e8721934ac8c42f8a5ec7d79eaad6d703
+Original SQL byte preservation and Goose wrapper equivalence: passed.
+Approved v1.1 contract: metadata-only change from accepted candidate.
+7 Inbox enum checks passed.
+68 disabled-route declarations match API; 3 authentication handlers authored.
