@@ -1,6 +1,6 @@
 package httpapi
 
-// Derived from approved API v1.1, until strict generator integration.
+// Disabled operations from approved API v1.1. Their phase gate runs before any domain work.
 var PendingRoutes = []struct{ Method, Path string }{
 	{"POST", "/api/v1/auth/reauth"},
 	{"GET", "/api/v1/catalog"},
@@ -34,7 +34,6 @@ var PendingRoutes = []struct{ Method, Path string }{
 	{"DELETE", "/api/v1/fragments/{id}"},
 	{"POST", "/api/v1/search"},
 	{"GET", "/api/v1/operations/{id}"},
-	{"GET", "/api/v1/receipts/{key}"},
 	{"POST", "/api/v1/lifecycle/plans"},
 	{"POST", "/api/v1/lifecycle/commits"},
 	{"GET", "/api/v1/identity/{id}/resolution"},

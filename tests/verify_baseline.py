@@ -19,6 +19,6 @@ print('Approved v1.1 contract: metadata-only change from accepted candidate.')
 search=a['components']['schemas']['SearchRequest'];prop=search['properties']['enrichmentFilter'];v=Draft7Validator(prop)
 for val,ok in [('any',True),('without_meaning',True),('with_meaning',False),('pending',False),(1,False),(None,False),('',False)]:assert v.is_valid(val)==ok,(val,prop)
 print('7 Inbox enum checks passed.')
-expected={(method.upper(),'/api/v1'+p) for p,ops in a['paths'].items() for method,op in ops.items() if op['operationId'] not in ('login','getSession','logout')}
+expected={(method.upper(),'/api/v1'+p) for p,ops in a['paths'].items() for method,op in ops.items() if op['operationId'] not in ('login','getSession','logout','getReceipt')}
 actual=set(re.findall(r'\{"([A-Z]+)",\s*"([^"]+)"\}',(root/'backend/internal/httpapi/routes.go').read_text()));assert expected==actual
-print(f'{len(actual)} disabled-route declarations match API; 3 authentication handlers authored.')
+print(f'{len(actual)} disabled-route declarations match API; three auth handlers and read-only receipt lookup enabled.')

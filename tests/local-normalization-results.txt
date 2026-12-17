@@ -44,4 +44,4 @@ Offline normalization: go version go1.23.2 linux/amd64; toolchain bundled x/text
 === RUN   TestStreamSafeGuard
 --- PASS: TestStreamSafeGuard (0.00s)
 PASS
-ok  	pvo.local/backend/internal/normalization	1.015s
+ok  	pvo.local/backend/internal/normalization	1.053s

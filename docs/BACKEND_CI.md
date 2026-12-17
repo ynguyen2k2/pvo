@@ -1,16 +1,16 @@
 # Backend CI and deployment boundary
 
-This branch adds the existing M0 backend foundation to the PVO repository without replacing the static frontend. `.github/workflows/backend-ci.yml` is a new candidate engineering workflow, not a production release. The existing front-end runtime remains the separate GitHub Pages prototype.
+The M0 verification workflow covers the Go backend and the production React authentication shell. Matching pushes on `main`, backend branches and `integration/codex-handoff` can trigger it once the workflow changes reach the remote branch. The standalone GitHub Pages prototype has its own workflow.
 
 ## Workflow
 
 1. Check approved reference SQL, migration equivalence and API v1.1 baseline.
-2. Validate the OpenAPI document independently and generate only Go interfaces and SQL adapters.
-3. Compile and vet the backend with the toolchain requested by `backend/go.mod`.
-4. Run Goose migrations and the reference audit on a disposable PostgreSQL 18 service.
-5. Run race-enabled unit/integration tests and the explicit form-history rollback test.
+2. Validate OpenAPI independently and apply the Goose migrations to the disposable PostgreSQL 18 service.
+3. Regenerate Go, sqlc and TypeScript outputs and check them against the tracked sources.
+4. Build the React shell with its npm lockfile and compile and vet the backend with the toolchain requested by `backend/go.mod`.
+5. Run the reference audit and race-enabled tests, including PostgreSQL form-history rollback and password reset.
 6. Start the development binary on `127.0.0.1` and check `/healthz` and `/readyz`.
-7. If all checks pass, upload the development binary plus the resolved Go module files as a short-lived Actions artifact. This is not a deployed server or a production dependency lock.
+7. If all checks pass, upload the development binary and Go module files as a short-lived Actions artifact.
 
 The CI PostgreSQL username/password are intentionally synthetic credentials for a disposable runner service. Real secrets must never be placed in Git, the workflow, or artifacts. No persistent database or external hosting is provisioned. A failed stage must be diagnosed rather than bypassed; the workflow does not mark any FR acceptance group complete. Generated interfaces are compiled but are not automatically wired to the handwritten handlers.
 

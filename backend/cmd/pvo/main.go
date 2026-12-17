@@ -17,6 +17,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -59,9 +60,12 @@ func run() error {
 		if len(os.Args) == 3 && os.Args[1] == "init-owner" {
 			return provision(ctx, pool, os.Args[2])
 		}
+		if len(os.Args) == 4 && os.Args[1] == "owner" && os.Args[2] == "reset" {
+			return resetOwner(ctx, pool, os.Args[3])
+		}
 		return errors.New("unknown command")
 	}
-	// Local development only: full M0 acceptance, generation, DB role and TLS gates pending.
+	// Local development only: full M0 acceptance, DB role and TLS gates pending.
 	if os.Getenv("PVO_DEV_ONLY") != "1" {
 		return errors.New("this foundation build is development-only; set PVO_DEV_ONLY=1")
 	}
@@ -79,14 +83,9 @@ func run() error {
 		return errors.New("credential initialization failed")
 	}
 	a := httpapi.New(access.Service{Store: persistence.AccessStore{Pool: pool}, Verify: credentials.Verify, DummyHash: dummy, Key: key}, origin)
+	a.Receipts = persistence.ReceiptReader{Pool: pool}
 	r := chi.NewRouter()
-	r.Use(a.Headers)
-	r.Post("/api/v1/auth/login", a.Login)
-	r.Get("/api/v1/auth/session", a.Session)
-	r.Post("/api/v1/auth/logout", a.Logout)
-	for _, route := range httpapi.PendingRoutes {
-		r.MethodFunc(route.Method, route.Path, a.Pending)
-	}
+	a.Register(r)
 	r.Get("/healthz", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) })
 	r.Get("/readyz", func(w http.ResponseWriter, r *http.Request) {
 		if pool.Ping(r.Context()) != nil {
@@ -95,8 +94,6 @@ func run() error {
 		}
 		w.WriteHeader(204)
 	})
-	r.NotFound(a.NotFound)
-	r.MethodNotAllowed(a.NotFound)
 	addr := os.Getenv("PVO_ADDR")
 	if addr == "" {
 		addr = "127.0.0.1:8080"
@@ -123,17 +120,40 @@ func run() error {
 		return srv.Shutdown(shutdown)
 	}
 }
-func provision(ctx context.Context, pool *pgxpool.Pool, user string) error {
+func ownerPasswordHash(user string) (string, error) {
 	if strings.TrimSpace(user) != user || user == "" || len([]rune(user)) > 128 {
-		return errors.New("invalid username")
+		return "", errors.New("invalid username")
 	}
 	// Password via standard input only. No arguments, environment, or logs.
-	raw, e := io.ReadAll(io.LimitReader(bufio.NewReader(os.Stdin), 4098))
-	if e != nil || len(raw) > 4097 {
-		return errors.New("invalid password input")
+	raw, err := io.ReadAll(io.LimitReader(bufio.NewReader(os.Stdin), 4099))
+	if err != nil || len(raw) > 4098 {
+		return "", errors.New("invalid password input")
 	}
 	password := strings.TrimSuffix(strings.TrimSuffix(string(raw), "\n"), "\r")
-	hash, e := credentials.Hash(password)
+	// An operator must provision a password the JSON login endpoint can accept.
+	if !utf8.ValidString(password) || utf8.RuneCountInString(password) > 1024 {
+		return "", errors.New("password must be valid UTF-8 and at most 1024 characters")
+	}
+	return credentials.Hash(password)
+}
+
+func resetOwner(ctx context.Context, pool *pgxpool.Pool, user string) error {
+	hash, err := ownerPasswordHash(user)
+	if err != nil {
+		return err
+	}
+	if err = persistence.ResetOwnerPassword(ctx, pool, user, hash); err != nil {
+		if errors.Is(err, persistence.ErrCommitUnknown) {
+			return errors.New("owner password reset outcome unknown; verify locally before retrying")
+		}
+		return errors.New("owner password reset failed")
+	}
+	fmt.Println("Owner password reset and existing sessions revoked.")
+	return nil
+}
+
+func provision(ctx context.Context, pool *pgxpool.Pool, user string) error {
+	hash, e := ownerPasswordHash(user)
 	if e != nil {
 		return e
 	}
