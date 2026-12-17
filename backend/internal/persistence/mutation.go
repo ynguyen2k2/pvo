@@ -4,11 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
-	"pvo.local/backend/internal/access"
-	"pvo.local/backend/internal/operations"
 	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"pvo.local/backend/internal/access"
+	"pvo.local/backend/internal/generated/dbgen"
+	"pvo.local/backend/internal/operations"
 )
 
 type MutationRunner struct{ Pool *pgxpool.Pool }
@@ -46,16 +50,20 @@ func (m MutationTx) Lookup(ctx context.Context, owner, key string) (*operations.
 	return &r, nil
 }
 func (m MutationTx) CheckHeads(ctx context.Context, heads []operations.Head) error {
+	queries := dbgen.New(m.tx)
 	for _, h := range heads {
-		var id string
-		e := m.tx.QueryRow(ctx, `SELECT revision_id::text FROM pvo.revision_head WHERE subject_id=$1::uuid`, h.SubjectID).Scan(&id)
+		var subjectID pgtype.UUID
+		if err := subjectID.Scan(h.SubjectID); err != nil {
+			return operations.ErrInvalid
+		}
+		id, e := queries.GetRevisionHead(ctx, subjectID)
 		if errors.Is(e, pgx.ErrNoRows) {
 			return operations.ErrConflict
 		}
 		if e != nil {
 			return e
 		}
-		if id != h.RevisionID {
+		if id.String() != h.RevisionID {
 			return operations.ErrConflict
 		}
 	}

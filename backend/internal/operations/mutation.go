@@ -83,7 +83,9 @@ func headsMap(h []Head) (map[string]string, error) {
 	}
 	return m, nil
 }
-func compareHeads(required, expected []Head) error {
+
+// MatchExpectedHeads verifies the entire required guard set, independent of order.
+func MatchExpectedHeads(required, expected []Head) error {
 	a, e := headsMap(required)
 	if e != nil {
 		return e
@@ -183,7 +185,7 @@ func (s Service) Execute(ctx context.Context, r Request, w Work) (Outcome, error
 		if e != nil {
 			return e
 		}
-		if e = compareHeads(required, r.Expected); e != nil {
+		if e = MatchExpectedHeads(required, r.Expected); e != nil {
 			return e
 		}
 		if e = tx.CheckHeads(ctx, required); e != nil {

@@ -3,6 +3,9 @@ sql:
   - engine: postgresql
     schema: db/reference/001_schema.sql
     queries: db/queries
+    database:
+      # PostgreSQL resolves the reference DDL's SET LOCAL search_path.
+      uri: "${PVO_DATABASE_URL}"
     gen:
       go:
         package: dbgen

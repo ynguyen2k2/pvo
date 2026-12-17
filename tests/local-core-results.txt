@@ -7,11 +7,7 @@
 === RUN   TestAbsoluteExpiry
 --- PASS: TestAbsoluteExpiry (0.00s)
 PASS
-ok  	pvo.local/backend/internal/access	1.012s
-=== RUN   TestPlanFormRevision
---- PASS: TestPlanFormRevision (0.00s)
-=== RUN   TestInvalidFormRevision
---- PASS: TestInvalidFormRevision (0.00s)
+ok  	pvo.local/backend/internal/access	1.053s
 === RUN   TestFormComponents
 --- PASS: TestFormComponents (0.00s)
 === RUN   TestInvalidForm
@@ -32,100 +28,8 @@ ok  	pvo.local/backend/internal/access	1.012s
     --- PASS: TestInvalidForm/same (0.00s)
 === RUN   TestFormEquality
 --- PASS: TestFormEquality (0.00s)
-=== RUN   TestItemComponents
---- PASS: TestItemComponents (0.00s)
-=== RUN   TestItemOptionalFields
---- PASS: TestItemOptionalFields (0.00s)
-=== RUN   TestItemRejectsInvalid
-=== RUN   TestItemRejectsInvalid/invalid_prior
-=== RUN   TestItemRejectsInvalid/duplicate_note_origin
-=== RUN   TestItemRejectsInvalid/invalid_utf8
-=== RUN   TestItemRejectsInvalid/bad_canonical
-=== RUN   TestItemRejectsInvalid/missing_prior
-=== RUN   TestItemRejectsInvalid/bad_type
-=== RUN   TestItemRejectsInvalid/self_canonical
-=== RUN   TestItemRejectsInvalid/duplicate_type
-=== RUN   TestItemRejectsInvalid/missing_note_origin
-=== RUN   TestItemRejectsInvalid/orphan_origin
-=== RUN   TestItemRejectsInvalid/nul_note
-=== RUN   TestItemRejectsInvalid/bad_item
-=== RUN   TestItemRejectsInvalid/bad_language
-=== RUN   TestItemRejectsInvalid/bad_state
-=== RUN   TestItemRejectsInvalid/unexpected_prior
---- PASS: TestItemRejectsInvalid (0.00s)
-    --- PASS: TestItemRejectsInvalid/invalid_prior (0.00s)
-    --- PASS: TestItemRejectsInvalid/duplicate_note_origin (0.00s)
-    --- PASS: TestItemRejectsInvalid/invalid_utf8 (0.00s)
-    --- PASS: TestItemRejectsInvalid/bad_canonical (0.00s)
-    --- PASS: TestItemRejectsInvalid/missing_prior (0.00s)
-    --- PASS: TestItemRejectsInvalid/bad_type (0.00s)
-    --- PASS: TestItemRejectsInvalid/self_canonical (0.00s)
-    --- PASS: TestItemRejectsInvalid/duplicate_type (0.00s)
-    --- PASS: TestItemRejectsInvalid/missing_note_origin (0.00s)
-    --- PASS: TestItemRejectsInvalid/orphan_origin (0.00s)
-    --- PASS: TestItemRejectsInvalid/nul_note (0.00s)
-    --- PASS: TestItemRejectsInvalid/bad_item (0.00s)
-    --- PASS: TestItemRejectsInvalid/bad_language (0.00s)
-    --- PASS: TestItemRejectsInvalid/bad_state (0.00s)
-    --- PASS: TestItemRejectsInvalid/unexpected_prior (0.00s)
-=== RUN   TestRecordFormCreationAndEdit
---- PASS: TestRecordFormCreationAndEdit (0.00s)
-=== RUN   TestRecordFormNoChangeAndLineageChange
---- PASS: TestRecordFormNoChangeAndLineageChange (0.00s)
-=== RUN   TestRecordFormRejectsInvalidHistory
-=== RUN   TestRecordFormRejectsInvalidHistory/stale
-=== RUN   TestRecordFormRejectsInvalidHistory/creation_with_existing_head
-=== RUN   TestRecordFormRejectsInvalidHistory/missing_head
-=== RUN   TestRecordFormRejectsInvalidHistory/partial
-=== RUN   TestRecordFormRejectsInvalidHistory/marker
-=== RUN   TestRecordFormRejectsInvalidHistory/missing_component
-=== RUN   TestRecordFormRejectsInvalidHistory/duplicate_key
-=== RUN   TestRecordFormRejectsInvalidHistory/unknown_version
-=== RUN   TestRecordFormRejectsInvalidHistory/unknown_field
-=== RUN   TestRecordFormRejectsInvalidHistory/missing_historical_origin
-=== RUN   TestRecordFormRejectsInvalidHistory/wrong_subject
-=== RUN   TestRecordFormRejectsInvalidHistory/ownership_changed
-=== RUN   TestRecordFormRejectsInvalidHistory/missing_live_origin
---- PASS: TestRecordFormRejectsInvalidHistory (0.00s)
-    --- PASS: TestRecordFormRejectsInvalidHistory/stale (0.00s)
-    --- PASS: TestRecordFormRejectsInvalidHistory/creation_with_existing_head (0.00s)
-    --- PASS: TestRecordFormRejectsInvalidHistory/missing_head (0.00s)
-    --- PASS: TestRecordFormRejectsInvalidHistory/partial (0.00s)
-    --- PASS: TestRecordFormRejectsInvalidHistory/marker (0.00s)
-    --- PASS: TestRecordFormRejectsInvalidHistory/missing_component (0.00s)
-    --- PASS: TestRecordFormRejectsInvalidHistory/duplicate_key (0.00s)
-    --- PASS: TestRecordFormRejectsInvalidHistory/unknown_version (0.00s)
-    --- PASS: TestRecordFormRejectsInvalidHistory/unknown_field (0.00s)
-    --- PASS: TestRecordFormRejectsInvalidHistory/missing_historical_origin (0.00s)
-    --- PASS: TestRecordFormRejectsInvalidHistory/wrong_subject (0.00s)
-    --- PASS: TestRecordFormRejectsInvalidHistory/ownership_changed (0.00s)
-    --- PASS: TestRecordFormRejectsInvalidHistory/missing_live_origin (0.00s)
-=== RUN   TestRecordFormPropagatesStoreFailures
---- PASS: TestRecordFormPropagatesStoreFailures (0.00s)
-=== RUN   TestMeaningComponents
---- PASS: TestMeaningComponents (0.00s)
-=== RUN   TestSemanticInvalid
-=== RUN   TestSemanticInvalid/bad-pos
-=== RUN   TestSemanticInvalid/missing-origin
-=== RUN   TestSemanticInvalid/duplicate-origin
-=== RUN   TestSemanticInvalid/orphan-origin
-=== RUN   TestSemanticInvalid/blank
-=== RUN   TestSemanticInvalid/nul
-=== RUN   TestSemanticInvalid/invalid-utf8
-=== RUN   TestSemanticInvalid/same-id
---- PASS: TestSemanticInvalid (0.00s)
-    --- PASS: TestSemanticInvalid/bad-pos (0.00s)
-    --- PASS: TestSemanticInvalid/missing-origin (0.00s)
-    --- PASS: TestSemanticInvalid/duplicate-origin (0.00s)
-    --- PASS: TestSemanticInvalid/orphan-origin (0.00s)
-    --- PASS: TestSemanticInvalid/blank (0.00s)
-    --- PASS: TestSemanticInvalid/nul (0.00s)
-    --- PASS: TestSemanticInvalid/invalid-utf8 (0.00s)
-    --- PASS: TestSemanticInvalid/same-id (0.00s)
-=== RUN   TestUsageComponents
---- PASS: TestUsageComponents (0.00s)
 PASS
-ok  	pvo.local/backend/internal/history	1.022s
+ok  	pvo.local/backend/internal/history	1.058s
 === RUN   TestGuards
 --- PASS: TestGuards (0.00s)
 === RUN   TestLoginCookie
@@ -135,7 +39,7 @@ ok  	pvo.local/backend/internal/history	1.022s
 === RUN   TestLogout
 --- PASS: TestLogout (0.00s)
 PASS
-ok  	pvo.local/backend/internal/httpapi	1.013s
+ok  	pvo.local/backend/internal/httpapi	1.020s
 === RUN   TestAdmission
 --- PASS: TestAdmission (0.00s)
 === RUN   TestVerifier
@@ -179,4 +83,4 @@ ok  	pvo.local/backend/internal/httpapi	1.013s
     --- PASS: TestMutationBlockedReceipt/restore (0.00s)
     --- PASS: TestMutationBlockedReceipt/denied (0.00s)
 PASS
-ok  	pvo.local/backend/internal/operations	1.014s
+ok  	pvo.local/backend/internal/operations	1.017s

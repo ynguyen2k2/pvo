@@ -3,4 +3,12 @@ generate:
   models: true
   chi-server: true
   strict-server: true
+output-options:
+  # Route generation is limited to the operations enabled for M0.
+  skip-prune: true
+  include-operation-ids:
+    - login
+    - getSession
+    - logout
+    - getReceipt
 output: server.gen.go

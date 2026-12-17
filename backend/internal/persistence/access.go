@@ -22,11 +22,19 @@ func (s AccessStore) Account(ctx context.Context, user string) (a access.Account
 	return a, denied(e)
 }
 func (s AccessStore) Create(ctx context.Context, r access.Record) error {
-	tag, e := s.Pool.Exec(ctx, `INSERT INTO pvo_ops.session(token_hash,owner_id,credential_version,csrf_hash,issued_at,expires_at,last_seen_at) SELECT $1,id,credential_version,$4,$5,$6,$7 FROM pvo_ops.owner_account WHERE id=$2::uuid AND credential_version=$3 AND enabled`, r.TokenHash[:], r.OwnerID, r.Version, r.CSRFHash[:], r.Issued, r.Expires, r.LastSeen)
-	if e == nil && tag.RowsAffected() != 1 {
-		return access.ErrDenied
-	}
-	return e
+	// Serialize session admission with password resets, then recheck the version
+	// read before password verification.
+	return Write(ctx, s.Pool, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `
+			INSERT INTO pvo_ops.session (token_hash, owner_id, credential_version, csrf_hash, issued_at, expires_at, last_seen_at)
+			SELECT $1, id, credential_version, $4, $5, $6, $7 FROM pvo_ops.owner_account
+			WHERE id = $2::uuid AND credential_version = $3 AND enabled`,
+			r.TokenHash[:], r.OwnerID, r.Version, r.CSRFHash[:], r.Issued, r.Expires, r.LastSeen)
+		if err == nil && tag.RowsAffected() != 1 {
+			return access.ErrDenied
+		}
+		return err
+	})
 }
 func (s AccessStore) Touch(ctx context.Context, h [32]byte, n time.Time) (r access.Record, e error) {
 	var csrf []byte

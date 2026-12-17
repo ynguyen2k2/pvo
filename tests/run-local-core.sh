@@ -6,7 +6,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/internal"
-cp -r "$root/backend/internal/access" "$root/backend/internal/httpapi" "$root/backend/internal/operations" "$root/backend/internal/history" "$tmp/internal/"
+cp -r "$root/backend/internal/access" "$root/backend/internal/operations" "$root/backend/internal/history" "$tmp/internal/"
 printf 'module pvo.local/backend\n\ngo 1.23.0\n' > "$tmp/go.mod"
 cd "$tmp"
 GOTOOLCHAIN=local GOPROXY=off go test -race -v ./internal/...
