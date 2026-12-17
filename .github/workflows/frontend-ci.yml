@@ -2,7 +2,7 @@ name: PVO frontend verification
 
 'on':
   push:
-    branches: ['frontend/react-workspace']
+    branches: ['main', 'frontend/react-workspace']
     paths:
       - 'frontend/**'
       - 'api/openapi.yaml'
@@ -40,7 +40,7 @@ jobs:
         working-directory: frontend
         run: npm run build
       - name: Checkout the existing prototype
-        if: github.ref == 'refs/heads/frontend/react-workspace'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/frontend/react-workspace'
         uses: actions/checkout@v4
         with:
           ref: main
@@ -49,16 +49,17 @@ jobs:
           sparse-checkout-cone-mode: false
           persist-credentials: false
       - name: Package the public preview
-        if: github.ref == 'refs/heads/frontend/react-workspace'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/frontend/react-workspace'
         working-directory: frontend
         run: |
           site="$RUNNER_TEMP/pvo-pages"
           mkdir -p "$site/react"
           cp ../pages-prototype/index.html "$site/index.html"
-          npm run build -- --mode pages-preview --base ./ --outDir "$site/react"
+          PVO_PROTOTYPE_SOURCE=../pages-prototype/index.html npm run build -- --mode pages-preview --base ./ --outDir "$site/react"
+          cmp "$site/index.html" "$site/react/prototype/index.html"
           test -s "$site/react/index.html"
       - name: Upload GitHub Pages site
-        if: github.ref == 'refs/heads/frontend/react-workspace'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/frontend/react-workspace'
         uses: actions/upload-pages-artifact@v4
         with:
           path: ${{ runner.temp }}/pvo-pages

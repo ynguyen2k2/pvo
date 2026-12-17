@@ -5,6 +5,7 @@ import { ExpressionPage } from '../features/knowledge/ExpressionPage';
 import { ReceiptLookup } from '../features/operations/ReceiptLookup';
 import { SearchLayout } from '../features/search/SearchLayout';
 import { KnowledgeSearch } from '../features/search/KnowledgeSearch';
+import { VocabularyPage } from '../features/vocabulary/VocabularyPage';
 import { WorkspaceLayout } from './WorkspaceLayout';
 import { WorkspaceSessionContext } from '../features/auth/workspace-session';
 import { workspacePath } from './routes';
@@ -43,6 +44,7 @@ export function WorkspaceRoutes({ session, onUnauthorized = ignoreUnauthorized, 
               <Route path="/inbox" element={<KnowledgeSearch key="inbox" kind="inbox" />} />
               <Route path="/items/:id" element={<ExpressionPage />} />
             </Route>
+            <Route path="/vocabulary" element={<VocabularyPage />} />
             <Route path="/operations" element={<ReceiptLookup />} />
           </Route>
           <Route path="/login" element={<Navigate to={workspacePath(location.state?.returnTo)} replace />} />

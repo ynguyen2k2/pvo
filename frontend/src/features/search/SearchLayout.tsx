@@ -1,11 +1,14 @@
 import { useCallback, useState } from 'react';
 import { Outlet, useOutletContext } from 'react-router';
+import type { SearchRequest } from './api';
 
 export type SearchKind = 'library' | 'inbox';
 
 export type SearchView = {
   draft: string;
-  request: { query: string; cursor?: string };
+  modeDraft: SearchRequest['mode'];
+  languageDraft: string;
+  request: { query: string; mode: SearchRequest['mode']; languageId?: string; cursor?: string };
   cursorHistory: (string | undefined)[];
   focusItem?: string;
 };
@@ -16,7 +19,7 @@ type SearchContext = {
 };
 
 function emptyView(): SearchView {
-  return { draft: '', request: { query: '' }, cursorHistory: [] };
+  return { draft: '', modeDraft: 'all', languageDraft: '', request: { query: '', mode: 'all' }, cursorHistory: [] };
 }
 
 export function SearchLayout() {

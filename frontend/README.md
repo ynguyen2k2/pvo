@@ -8,7 +8,9 @@ Run the Go development API on `127.0.0.1:8080` with `PVO_ORIGIN=http://localhost
 
 ## GitHub Pages preview
 
-GitHub Actions packages the prototype at the project root and the React workspace under `/react/`. The preview uses hash routes and relative asset paths. It offers the workspace and local draft controls without sign-in, saved data, or requests to the Go API. To build the same preview locally, run `npm run build -- --mode pages-preview --base ./`.
+The Pages preview shows a byte-for-byte copy of the standalone prototype inside a React frame. Local builds use the repository's root `index.html`. GitHub Actions uses the same copy of the `main` prototype for both the site root and the React preview, and verifies the copies match. Run `npm run dev -- --mode pages-preview` to see the faithful copy locally.
+
+Run `npm run dev -- --mode workspace-preview` to see the independently implemented React screens with sample vocabulary and draft review. The regular app uses the Go API.
 
 ## Frontend structure
 
@@ -23,6 +25,7 @@ The browser routes are `/login`, `/library`, `/inbox`, `/items/:id`, and `/opera
 | Sign in, restore session, sign out | `login`, `getSession`, `logout` | Connected |
 | Library | `searchKnowledge` with active scope | UI and typed request ready. Backend returns `PHASE_UNAVAILABLE`. |
 | Inbox | `searchKnowledge` with active scope and `enrichmentFilter: without_meaning` | UI and typed request ready. Backend returns `PHASE_UNAVAILABLE`. |
+| Vocabulary | `getCatalog` with optional dimension and cursor | Read-only browsing. Backend returns `PHASE_UNAVAILABLE`. |
 | Expression detail | `getItem` | UI and typed request ready. Backend returns `PHASE_UNAVAILABLE`. The first pages of forms and meanings come from the response. |
 | Quick Capture language selector | `getCatalog` | UI and typed request ready. Backend returns `PHASE_UNAVAILABLE`. |
 | Quick Capture preview and save | `previewCapture`, `commitCapture` | Draft controls only. Preview and save are disabled through M0. Before opening the flow, wire explicit duplicate resolution and per-row receipt reconciliation for batch saves. |

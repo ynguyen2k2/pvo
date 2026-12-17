@@ -36,10 +36,11 @@ export function WorkspaceLayout({ signingOut, message, onSignOut }: {
       <nav className="workspace-nav" aria-label="Workspace">
         <NavLink to="/library">Library</NavLink>
         <NavLink to="/inbox">Inbox</NavLink>
+        <NavLink to="/vocabulary">Vocabulary</NavLink>
         <NavLink to="/operations">Receipt lookup</NavLink>
       </nav>
       <main ref={main} id="workspace-content" className="workspace-content" tabIndex={-1}>
-        {pagesPreview && <aside className="area-state">Public preview. Sign-in and saved vocabulary are unavailable.</aside>}
+        {pagesPreview && <aside className="area-state">Public preview with sample vocabulary. Sign-in and saving are unavailable.</aside>}
         <p role="alert" className="message">{message}</p>
         <Outlet />
       </main>
