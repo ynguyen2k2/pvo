@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { getCatalog } from './workspace-api';
-import { useResource } from './use-resource';
+import { getCatalog } from './api';
+import { useApiQuery } from '../../api/query';
 
 export function CaptureDialog({ open, onClose, onUnauthorized }: {
   open: boolean;
@@ -12,7 +12,9 @@ export function CaptureDialog({ open, onClose, onUnauthorized }: {
   const [single, setSingle] = useState('');
   const [batch, setBatch] = useState('');
   const [language, setLanguage] = useState('');
-  const { resource, retry } = useResource(open ? getCatalog : null, onUnauthorized);
+  const { resource, retry } = useApiQuery({
+    key: ['catalog'], load: getCatalog, enabled: open, onUnauthorized,
+  });
 
   useEffect(() => {
     if (open && dialog.current && !dialog.current.open) dialog.current.showModal();

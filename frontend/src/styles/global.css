@@ -87,8 +87,8 @@ button:not(:disabled):hover { filter: brightness(.96); }
 }
 .workspace-actions, .input-actions, .pagination, .dialog-header { display: flex; align-items: center; gap: 8px; }
 .workspace-nav { padding: 24px 12px; background: var(--sidebar); border-inline-end: 1px solid var(--border); }
-.workspace-nav button { display: block; width: 100%; margin-bottom: 6px; background: transparent; color: var(--text); text-align: left; }
-.workspace-nav button[aria-current="page"] { background: var(--selected); color: var(--selected-text); }
+.workspace-nav a { display: flex; min-height: 44px; align-items: center; width: 100%; margin-bottom: 6px; padding: 8px 16px; border-radius: 6px; color: var(--text); font-weight: 650; text-decoration: none; }
+.workspace-nav a[aria-current="page"] { background: var(--selected); color: var(--selected-text); }
 .workspace-content { min-width: 0; width: min(100%, 1020px); padding: clamp(20px, 4vw, 44px); }
 .skip-link { position: fixed; top: 8px; left: 8px; z-index: 1; transform: translateY(-180%); padding: 8px 14px; background: var(--surface); color: var(--action); }
 .skip-link:focus { transform: none; }
@@ -108,6 +108,8 @@ button:not(:disabled):hover { filter: brightness(.96); }
 .result-list li { border-bottom: 1px solid var(--border); }
 .result-list li:first-child { border-top: 1px solid var(--border); }
 .result-row {
+  min-height: 44px;
+  text-decoration: none;
   display: grid;
   gap: 4px;
   width: 100%;
@@ -119,8 +121,12 @@ button:not(:disabled):hover { filter: brightness(.96); }
 .result-row:hover { background: var(--selected); }
 .linguistic-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .pagination { margin-top: 16px; }
-.expression h2 { font-size: clamp(28px, 4vw, 34px); margin-block: 20px; }
-.expression h3 { margin-block: 24px 8px; }
+.button-link {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 8px 16px;
+  border: 1px solid #a3aeb6; border-radius: 6px; font-weight: 650; text-decoration: none;
+}
+.expression h1 { font-size: clamp(28px, 4vw, 34px); margin-block: 20px; }
+.expression h2 { margin-block: 24px 8px; }
 .expression-list li { padding-block: 8px; border-bottom: 1px solid var(--border); }
 .expression-list small { display: inline-block; margin-inline-start: 8px; }
 .operation-id { overflow-wrap: anywhere; }
@@ -148,5 +154,5 @@ button:not(:disabled):hover { filter: brightness(.96); }
 @media (max-width: 660px) {
   .workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto 1fr; }
   .workspace-nav { display: flex; justify-content: flex-start; gap: 4px; padding: 4px 12px; border-inline-end: 0; border-bottom: 1px solid var(--border); }
-  .workspace-nav button { width: auto; margin: 0; padding-inline: 10px; text-align: center; }
+  .workspace-nav a { width: auto; margin: 0; padding-inline: 10px; }
 }

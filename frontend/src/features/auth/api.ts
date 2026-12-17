@@ -1,5 +1,5 @@
-import type { operations } from './api.gen';
-import { request } from './api-client';
+import type { operations } from '../../api/generated';
+import { request } from '../../api/client';
 
 type LoginRequest = operations['login']['requestBody']['content']['application/json'];
 export type Session = operations['getSession']['responses'][200]['content']['application/json'];

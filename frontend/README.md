@@ -6,6 +6,12 @@ The root `index.html` is the standalone design prototype. This folder contains t
 
 Run the Go development API on `127.0.0.1:8080` with `PVO_ORIGIN=http://localhost:5173`. Follow the [repository setup](../README.md) for a migrated disposable PostgreSQL database and a local owner. From this directory, run `npm ci`, then `npm run dev` and open `http://localhost:5173`. The Vite proxy routes `/api` to Go. Run `npm run build` for a production bundle. The development proxy applies only to the development server.
 
+## Frontend structure
+
+The app shell and browser routes are in `src/app`. Feature folders contain the screens and their typed API operations. `src/api/generated.ts` is generated from the same OpenAPI file as the Go interfaces. TanStack Query gives each authenticated workspace an in-memory cache which is cancelled and cleared on session loss or sign-out. Library and Inbox share search behavior and keep their search text in memory while opening an expression and returning to the list.
+
+The browser routes are `/login`, `/library`, `/inbox`, `/items/:id`, and `/operations`. A production static host needs to serve the app entry point for these UI paths while routing `/api` to Go. Search terms, capture drafts and receipt keys stay out of URLs.
+
 ## Screen-to-API map
 
 | Screen or action | OpenAPI operation | Availability on the M0 backend |

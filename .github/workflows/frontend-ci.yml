@@ -35,7 +35,7 @@ jobs:
       - name: Check generated OpenAPI types
         run: |
           npm --prefix frontend run generate
-          git diff --exit-code -- frontend/src/api.gen.ts
+          git diff --exit-code -- frontend/src/api/generated.ts
       - name: Build the React app
         working-directory: frontend
         run: npm run build

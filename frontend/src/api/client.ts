@@ -1,4 +1,4 @@
-import type { components } from './api.gen';
+import type { components } from './generated';
 
 export function request(path: `/${string}`, options: RequestInit = {}) {
   return fetch('/api/v1' + path, { ...options, credentials: 'same-origin', cache: 'no-store' });
