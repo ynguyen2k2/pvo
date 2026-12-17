@@ -1,14 +1,14 @@
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, HashRouter } from 'react-router';
 import { App } from './app/App';
-import { pagesPreview, prototypePreview } from './app/runtime';
+import { pagesPreview } from './app/runtime';
 import { WorkspaceRoutes } from './app/WorkspaceRoutes';
+import { loadPreferences, PreferencesProvider } from './features/preferences/preferences';
 import './styles/global.css';
 
-const app = prototypePreview
-  ? <iframe className="prototype-frame" title="PVO prototype" src={import.meta.env.BASE_URL + 'prototype/index.html'} />
-  : pagesPreview
-    ? <HashRouter><WorkspaceRoutes /></HashRouter>
-    : <BrowserRouter><App /></BrowserRouter>;
+document.documentElement.dataset.theme = loadPreferences().theme;
+const app = pagesPreview
+  ? <HashRouter><WorkspaceRoutes /></HashRouter>
+  : <BrowserRouter><App /></BrowserRouter>;
 
-createRoot(document.getElementById('root')!).render(app);
+createRoot(document.getElementById('root')!).render(<PreferencesProvider>{app}</PreferencesProvider>);

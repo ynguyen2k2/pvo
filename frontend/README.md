@@ -8,9 +8,7 @@ Run the Go development API on `127.0.0.1:8080` with `PVO_ORIGIN=http://localhost
 
 ## GitHub Pages preview
 
-The Pages preview shows a byte-for-byte copy of the standalone prototype inside a React frame. Local builds use the repository's root `index.html`. GitHub Actions uses the same copy of the `main` prototype for both the site root and the React preview, and verifies the copies match. Run `npm run dev -- --mode pages-preview` to see the faithful copy locally.
-
-Run `npm run dev -- --mode workspace-preview` to see the independently implemented React screens with sample vocabulary and draft review. The regular app uses the Go API.
+The Pages preview opens the React workspace with sample vocabulary and browser preferences. The standalone prototype is available at the site root and under `react/prototype/`. GitHub Actions verifies the prototype copies match. Run `npm run dev -- --mode pages-preview` for the same React preview locally. The regular app uses the Go API.
 
 ## Frontend structure
 
@@ -32,3 +30,8 @@ The browser routes are `/login`, `/library`, `/inbox`, `/items/:id`, and `/opera
 | Receipt lookup | `getReceipt` | Connected on the local M0 backend with the receipt adapter. `unknown_or_expired` needs reconciliation before retry. |
 
 Backend source and local verification changes are tracked separately from the frontend review branch. The frontend build can run independently. The authenticated flows need a compatible Go backend. For the current implementation evidence, see [Implementation status](../docs/IMPLEMENTATION_STATUS.md).
+## Browser preferences
+
+Appearance and the default capture language persist in browser storage for this origin. Quick Capture and Collection Studio use the same default language. Production validates it against the live catalog before using it. Private profile values, passwords and vocabulary drafts are excluded from browser storage.
+
+The public React preview uses sample data. The Profile name and email and the Change password form illustrate the proposed account experience. Production uses the existing owner session and operator-managed password reset. Its profile and credential data need approved API support before they can be edited in the browser.

@@ -1,5 +1,13 @@
 # M0 implementation status
 
+## React profile, preferences and Collection Studio
+
+The React preview now includes Profile, sample name and email editing, a sample password-change flow and Collection Studio. The published workspace uses synthetic vocabulary. The standalone design is kept at the site root and under the preview's prototype path.
+
+Theme and the default capture language persist as two browser preferences. Both capture surfaces use the same language preference and check it against the catalog. Profile edits, credentials, draft text and checkpoints are excluded from browser storage. Production account data and password changes use the existing M0 boundary and operator workflow.
+
+TypeScript and both Vite builds passed with Node 24.24.0. Edge 159.0.4402.55 verified theme and language after reload, row language overrides, clear-text focus, draft reset, profile edits, simulated password validation, storage contents and 320 px reflow. The approved API and all five M0 acceptance groups are unchanged.
+
 ## Local and GitHub synchronization — 2026-12-17
 
 The integration branch brings the GitHub React source and Pages snapshot together with the local M0 backend work. The Windows Go build and tests, React production build, approved OpenAPI validation, and disposable PostgreSQL 18.7 mutation suite passed. The [first hosted integration run](https://github.com/ynguyen2k2/pvo/actions/runs/50071247597) passed migrations, generation and builds before the audit tried to use a Unix socket. The audit now passes the database URL explicitly to `psql --dbname`, keeping the reference SQL and failure checks intact. The five M0 acceptance groups remain open.
