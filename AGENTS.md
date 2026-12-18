@@ -26,3 +26,7 @@ Work in this repository in place; do not create a new versioned source directory
 - Use the Impeccable workflow in `docs/ux/Impeccable_Workflow.md`; do not mistake the standalone prototype for the live React UI.
 - Run relevant checks and update implementation status for every change. State precisely which compiler, dependencies, test doubles and databases were used. Offline tests are not full-stack acceptance evidence.
 - Do not put credentials, backups, real linguistic data or private configuration in Git. No remote push or paid infrastructure without explicit request.
+
+## Multi-user design track (2026-12-18)
+
+Option B personal accounts with sharing is the selected direction. See [multi-user proposals](docs/architecture/multi-user/README.md) and [action log](docs/architecture/multi-user/ACTION_LOG.md). Continue routine design tasks and report actions without intermediate approval requests. Treat design details as proposals until the successor baseline review; do not change approved reference SQL, API or production behavior prematurely. Use frontend/src as actual React source, not the preview. Private-account isolation precedes publication sharing; all M0 and security gates remain. Record assumptions, tests, blockers and actual changes; do not equate autonomous design work with authorization to deploy or erase data.

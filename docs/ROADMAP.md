@@ -2,6 +2,10 @@
 
 Status: created 2026-12-17 to preserve the current conversation's decisions. The authoritative approved local/backend roadmap was not present in the inspected GitHub main branch. Reconcile this supplemental record with it; do not treat this as replacement or evidence of completed work.
 
+## Multi-user architecture track (proposed successor baseline)
+
+Option B — personal accounts with sharing — selected. The [multi-user design package](architecture/multi-user/README.md) records proposed architecture and the [MU/MUA backlog](architecture/multi-user/BACKLOG.md). MUA-01 source assessment recorded; MUA-02–09 drafts documented; MUA-10 review/traceability gate remains open. Prioritize ownership and private-account isolation review before enabling remaining knowledge APIs; preserve the original M0 groups, approved schema and API until reviewed successor approval. Sharing follows private isolation, then integration and security tests. ALR-01 and adaptive learning remain deferred/readiness only.
+
 ## Active PVO v1
 1. Complete existing frontend reviews and verification. Historical snapshot: Pattern Studio PR #11, Comparison Studio PR #12 and Practice Desk PR #13 were draft and stacked; verify live status and dependency order before action. Review Practice Session, Graph, Settings, Language Management, Import/Export, Inbox audio/media preview and remaining UI. Validate desktop/tablet/mobile, real iPhone and full regression before merging.
 2. **ALR-01 — Adaptive Learning Readiness**: proposed architecture review before finalizing backend; [checklist and acceptance gate](architecture/adaptive-learning-readiness.md). No v2 implementation.
