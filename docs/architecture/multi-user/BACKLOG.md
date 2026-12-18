@@ -44,9 +44,11 @@
 | MUA-07 | Authorization and system architecture | Proposal drafted; review outstanding |
 | MUA-08 | API contract revision | Proposal drafted; review outstanding |
 | MUA-09 | React UI/UX design for accounts and sharing | Proposal drafted; review outstanding |
-| MUA-10 | Architecture approval and verification gates | Approval/evidence gate open |
+| MUA-10 | Architecture approval and verification gates | 92 FR/NFR impact rows and threat review recorded; successor contract/physical design and approval gate open |
 | MUA-11 | Multi-user backend implementation | Not started |
 | MUA-12 | React/backend integration | Not started |
 | MUA-13 | Security, isolation and performance verification | Not started |
 
 ALR-01 remains proposed architecture readiness; existing FE, INTG, M0–M4 and Adaptive Learning IDs remain intact. Suggested order: design package MUA-02–09 -> MUA-10 review and reconcile approved baseline -> private-account migration/isolation first -> M0 revalidation -> core knowledge vertical slice -> read-only sharing -> account lifecycle/React completion -> verification. No endpoint activation before applicable M0 gates. Existing approved FR/NFR numbering remains unchanged. New BR-MU/FR-MU/NFR-MU IDs are proposals only.
+
+Review artifacts: [traceability](REQUIREMENTS_TRACEABILITY.md), [decisions](DECISION_REGISTER.md), [work packages](IMPLEMENTATION_SEQUENCE.md). MU-01–28 and MUA-01–13 unchanged.

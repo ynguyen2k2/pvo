@@ -24,3 +24,12 @@ The user selected personal accounts with sharing and authorized continued design
 
 ## Authority
 [Approval](../../APPROVAL.md), [implementation status](../../IMPLEMENTATION_STATUS.md), [existing API](../../../api/openapi.yaml), [reference SQL](../../../backend/db/reference/001_schema.sql), [roadmap](../../ROADMAP.md), [ALR-01](../adaptive-learning-readiness.md). Earlier baseline assumes single owner; only a formally reviewed successor can replace it. The 29 approved tables, 71 operations, 59 FRs, 33 NFRs and existing backlog IDs remain intact. No code modified in this proposal.
+
+## MUA-10 review documents (v0.2)
+- [FR/NFR traceability](REQUIREMENTS_TRACEABILITY.md)
+- [Threat model](THREAT_MODEL.md)
+- [Decision register](DECISION_REGISTER.md)
+- [M0 and benchmark evidence](M0_EVIDENCE_REVIEW.md)
+- [Implementation sequence](IMPLEMENTATION_SEQUENCE.md)
+
+Traceability and threat assessment recorded; MUA-10 approval remains open. The five M0 groups remain open.
