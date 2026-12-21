@@ -7,9 +7,9 @@ import (
 
 func str(s string) *string { return &s }
 func TestMeaningComponents(t *testing.T) {
-	m := Meaning{ID: formID, ItemID: itemID, Definition: "意味", POS: str("noun"), Notes: str("Ghi chú"), DefinitionOrigins: []string{copiedID, itemID, formID}, NotesOrigins: []string{formID, itemID}}
+	m := Meaning{ContextHistory: ContextHistory{OwnState: "active"}, ID: formID, ItemID: itemID, Definition: "意味", POS: str("noun"), Notes: str("Ghi chú"), DefinitionOrigins: []string{copiedID, itemID, formID}, NotesOrigins: []string{formID, itemID}}
 	cs, e := MeaningComponents(m)
-	if e != nil || len(cs) != 4 {
+	if e != nil || len(cs) != 5 {
 		t.Fatal(cs, e)
 	}
 	if cs[1].Key != "definition" || len(cs[1].Origins) != 3 || cs[2].Key != "notes" || len(cs[2].Origins) != 2 || cs[3].Key != "pos" {
@@ -26,7 +26,7 @@ func TestMeaningComponents(t *testing.T) {
 func TestSemanticInvalid(t *testing.T) {
 	for _, mode := range []string{"bad-pos", "missing-origin", "duplicate-origin", "orphan-origin", "blank", "nul", "invalid-utf8", "same-id"} {
 		t.Run(mode, func(t *testing.T) {
-			m := Meaning{ID: formID, ItemID: itemID, Definition: "definition", DefinitionOrigins: []string{formID, itemID}}
+			m := Meaning{ContextHistory: ContextHistory{OwnState: "active"}, ID: formID, ItemID: itemID, Definition: "definition", DefinitionOrigins: []string{formID, itemID}}
 			switch mode {
 			case "bad-pos":
 				m.POS = str("bad")
@@ -52,9 +52,9 @@ func TestSemanticInvalid(t *testing.T) {
 	}
 }
 func TestUsageComponents(t *testing.T) {
-	u := Usage{ID: formID, MeaningID: itemID, Description: "Use with friends", DescriptionOrigins: []string{itemID, formID}}
+	u := Usage{ContextHistory: ContextHistory{OwnState: "active"}, ID: formID, MeaningID: itemID, Description: "Use with friends", DescriptionOrigins: []string{itemID, formID}}
 	cs, e := UsageComponents(u)
-	if e != nil || len(cs) != 2 || cs[0].Kind != "usage.meaning.v1" || cs[1].Kind != "usage.description.v1" {
+	if e != nil || len(cs) != 3 || cs[0].Kind != "usage.meaning.v1" || cs[1].Kind != "usage.description.v1" || cs[2].Kind != "usage.own_state.v1" {
 		t.Fatal(cs, e)
 	}
 	u.Notes = str("note")

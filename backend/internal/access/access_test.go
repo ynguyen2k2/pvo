@@ -20,13 +20,24 @@ func (f *fake) Account(_ context.Context, u string) (Account, error) {
 	return Account{"id", "hash", f.version}, nil
 }
 func (f *fake) Create(_ context.Context, r Record) error { f.r = r; return nil }
-func (f *fake) Touch(_ context.Context, h [32]byte, n time.Time) (Record, error) {
-	if f.revoked || h != f.r.TokenHash || f.r.Version != f.version || !n.Before(f.r.Expires) || !n.Before(f.r.LastSeen.Add(24*time.Hour)) {
+func (f *fake) ReadSession(_ context.Context, token, verifier [32]byte, now time.Time) (Record, error) {
+	if f.revoked || token != f.r.TokenHash || verifier != f.r.CSRFHash || f.r.Version != f.version ||
+		!now.Before(f.r.Expires) || !now.Before(f.r.LastSeen.Add(24*time.Hour)) {
 		return Record{}, ErrDenied
 	}
-	f.r.LastSeen = n
 	return f.r, nil
 }
+
+func (f *fake) TouchSession(ctx context.Context, token, verifier [32]byte, now time.Time) (Record, error) {
+	if _, err := f.ReadSession(ctx, token, verifier, now); err != nil {
+		return Record{}, err
+	}
+	if now.After(f.r.LastSeen) {
+		f.r.LastSeen = now
+	}
+	return f.r, nil
+}
+
 func (f *fake) Revoke(_ context.Context, h [32]byte, _ time.Time) error {
 	if h != f.r.TokenHash {
 		return ErrDenied

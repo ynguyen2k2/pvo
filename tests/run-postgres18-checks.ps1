@@ -49,9 +49,11 @@ $runtime = 'pvo_check_runtime'
 $backup = 'pvo_check_backup'
 $outsider = 'pvo_check_outsider'
 $purge = 'pvo_check_purge'
+$resetOperator = 'pvo_check_owner_reset'
 $database = 'pvo_check_db'
+$accessDatabase = 'pvo_check_access_db'
 $passwords = @{}
-foreach ($role in @($admin, $migrator, $runtime, $backup, $outsider, $purge)) {
+foreach ($role in @($admin, $migrator, $runtime, $backup, $outsider, $purge, $resetOperator)) {
     $passwords[$role] = [Guid]::NewGuid().ToString('N') + [Guid]::NewGuid().ToString('N')
 }
 
@@ -62,7 +64,8 @@ function Set-DatabaseRole([string] $Role) {
 
 $envNames = @('PGHOST', 'PGHOSTADDR', 'PGPORT', 'PGDATABASE', 'PGUSER', 'PGPASSWORD',
     'PGSERVICE', 'PGSERVICEFILE', 'PGOPTIONS', 'PGSSLMODE', 'PGCLIENTENCODING', 'PGTZ',
-    'GOOSE_DRIVER', 'GOOSE_DBSTRING', 'PVO_TEST_MUTATION_DATABASE', 'PVO_TEST_RUNTIME_PASSWORD')
+    'GOOSE_DRIVER', 'GOOSE_DBSTRING', 'PVO_TEST_MUTATION_DATABASE', 'PVO_TEST_RUNTIME_PASSWORD',
+    'PVO_TEST_DATABASE_URL', 'PVO_DISPOSABLE_DB', 'PVO_TEST_OWNER_RESET_PASSWORD', 'PVO_DATABASE_URL')
 $priorEnv = @{}
 foreach ($name in $envNames) { $priorEnv[$name] = [Environment]::GetEnvironmentVariable($name, 'Process') }
 
@@ -109,6 +112,8 @@ try {
     }
     $roleSql += "CREATE ROLE $purge NOLOGIN;"
     $roleSql += "CREATE DATABASE $database OWNER $migrator;"
+    $roleSql += "REVOKE CONNECT, TEMPORARY ON DATABASE $database FROM PUBLIC;"
+    $roleSql += "GRANT CONNECT ON DATABASE $database TO $runtime, $backup, $outsider, $purge;"
     $roleSql | & (PgTool psql) -X -q -v ON_ERROR_STOP=1
     if ($LASTEXITCODE -ne 0) { throw 'Failed to initialize the synthetic database roles.' }
     $env:PGDATABASE = $database
@@ -170,6 +175,13 @@ FROM pvo.classification_dimension WHERE code = 'topic';
     Set-DatabaseRole $outsider
     Check-Denied 'SELECT code FROM pvo.language;'
     Check-Denied 'SELECT username FROM pvo_ops.owner_account;'
+    Set-DatabaseRole $admin
+    Psql @('-c', "REVOKE CONNECT ON DATABASE $database FROM $outsider;")
+    Set-DatabaseRole $outsider
+    $connectionDenied = & (PgTool psql) -X -qAt -c 'SELECT 1;' 2>&1
+    if ($LASTEXITCODE -eq 0 -or ($connectionDenied -join "`n") -notmatch 'permission denied for database') {
+        throw 'Expected PostgreSQL to reject the outsider connection after CONNECT was revoked.'
+    }
     Set-DatabaseRole $runtime
     Check-Denied 'SELECT code FROM pvo.language;'
     Set-DatabaseRole $migrator
@@ -201,7 +213,8 @@ WHERE idempotency_key = 'synthetic-receipt';
         'UPDATE pvo_ops.owner_account SET enabled = true;', 'UPDATE pvo_ops.owner_account SET restore_epoch = now();',
         'DELETE FROM pvo_ops.session;',
         'TRUNCATE pvo_ops.session;', 'CREATE TABLE pvo.illegal_probe (id integer);',
-        'CREATE TABLE public.illegal_probe (id integer);', 'ALTER TABLE pvo_ops.session ADD COLUMN illegal_probe text;',
+        'CREATE TABLE public.illegal_probe (id integer);', 'CREATE TEMP TABLE illegal_probe (id integer);',
+        'ALTER TABLE pvo_ops.session ADD COLUMN illegal_probe text;',
         'CREATE SCHEMA illegal_probe;', "SET ROLE $migrator;", "SET ROLE $purge;",
         'UPDATE pvo.revision_component SET retained_value = NULL WHERE false;')) {
         Check-Denied $statement
@@ -210,6 +223,52 @@ WHERE idempotency_key = 'synthetic-receipt';
         'f' 'runtime role cannot delegate catalog access'
     Require-Output (Psql @('-c', "SELECT has_column_privilege(current_user, 'pvo_ops.operation_receipt', 'outcome', 'SELECT WITH GRANT OPTION');")) `
         'f' 'runtime role cannot delegate receipt access'
+    # Treat the approved review candidate as an allowlist. A grant on any new
+    # application column is visible here even when a specific deny probe misses it.
+    $runtimeColumnReview = @'
+WITH expected (schema_name, table_name, privilege, columns) AS (
+  VALUES
+    ('pvo', 'language', 'SELECT', ARRAY['id', 'code', 'label']),
+    ('pvo_ops', 'owner_account', 'SELECT', ARRAY['id', 'username', 'password_hash', 'credential_version', 'enabled', 'restore_epoch']),
+    ('pvo_ops', 'session', 'SELECT', ARRAY['token_hash', 'owner_id', 'credential_version', 'csrf_hash', 'issued_at', 'expires_at', 'last_seen_at', 'revoked_at']),
+    ('pvo_ops', 'session', 'INSERT', ARRAY['token_hash', 'owner_id', 'credential_version', 'csrf_hash', 'issued_at', 'expires_at', 'last_seen_at']),
+    ('pvo_ops', 'session', 'UPDATE', ARRAY['last_seen_at', 'revoked_at']),
+    ('pvo_ops', 'operation_receipt', 'SELECT', ARRAY['owner_id', 'idempotency_key', 'restore_epoch', 'blocked', 'expires_at', 'outcome'])
+), expected_columns AS (
+  SELECT schema_name, table_name, privilege, unnest(columns) AS field FROM expected
+), app_relations AS (
+  SELECT c.oid, n.nspname::text AS schema_name, c.relname::text AS table_name
+  FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+  WHERE n.nspname IN ('pvo', 'pvo_ops') AND c.relkind IN ('r', 'p', 'v', 'm', 'f')
+), actual_columns AS (
+  SELECT r.schema_name, r.table_name, p.privilege, a.attname::text AS field
+  FROM app_relations r JOIN pg_catalog.pg_attribute a ON a.attrelid = r.oid
+  CROSS JOIN (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('REFERENCES')) p(privilege)
+  WHERE a.attnum > 0 AND NOT a.attisdropped
+    AND has_column_privilege(current_user, r.oid, a.attnum, p.privilege)
+), extra_columns AS (
+  SELECT * FROM actual_columns EXCEPT SELECT * FROM expected_columns
+), missing_columns AS (
+  SELECT * FROM expected_columns EXCEPT SELECT * FROM actual_columns
+)
+SELECT 'extra', schema_name, table_name, privilege, field FROM extra_columns
+UNION ALL
+SELECT 'missing', schema_name, table_name, privilege, field FROM missing_columns
+UNION ALL
+SELECT 'grant option', schema_name, table_name, p.privilege, a.attname::text
+FROM app_relations r JOIN pg_catalog.pg_attribute a ON a.attrelid = r.oid
+CROSS JOIN (VALUES ('SELECT'), ('INSERT'), ('UPDATE'), ('REFERENCES')) p(privilege)
+WHERE a.attnum > 0 AND NOT a.attisdropped
+  AND has_column_privilege(current_user, r.oid, a.attnum, p.privilege || ' WITH GRANT OPTION')
+UNION ALL
+SELECT 'table permission', schema_name, table_name, p.privilege, ''
+FROM app_relations r
+CROSS JOIN (VALUES ('DELETE'), ('TRUNCATE'), ('TRIGGER'), ('MAINTAIN')) p(privilege)
+WHERE has_table_privilege(current_user, r.oid, p.privilege)
+ORDER BY 1, 2, 3, 4, 5;
+'@
+    Require-Output (Psql @('-c', $runtimeColumnReview)) '' 'runtime privilege allowlist for all application relations'
+    'Runtime role matched all 32 expected column privileges and held no extra application column privileges, grant options, or maintenance privileges.'
     'Runtime receipt reads passed. PostgreSQL denied receipt writes, verifier reads, delegation and epoch updates.'
 
     Set-DatabaseRole $backup
@@ -219,6 +278,7 @@ WHERE idempotency_key = 'synthetic-receipt';
     Check-Denied 'DELETE FROM pvo_ops.session;'
     Check-Denied 'UPDATE pvo_ops.operation_receipt SET blocked = true;'
     Check-Denied 'UPDATE pvo_ops.owner_account SET restore_epoch = now();'
+    Check-Denied 'CREATE TEMP TABLE illegal_probe (id integer);'
     Check-Denied "SELECT nextval('public.goose_db_version_id_seq');"
     Check-Denied "SET ROLE $migrator;"
     Check-Denied "SET ROLE $purge;"
@@ -230,7 +290,7 @@ WHERE idempotency_key = 'synthetic-receipt';
         if ($archive -notlike "*TABLE DATA $entry *") { throw "Synthetic dump missing $entry." }
     }
     if ($archive -notlike '*SEQUENCE SET public goose_db_version_id_seq *') { throw 'Synthetic dump missing the Goose ledger sequence state.' }
-    'Migration-only ownership, outsider denial, runtime least privilege and backup read/dump checks passed.'
+    'Migration-only ownership, explicit database CONNECT and TEMPORARY boundaries, runtime least privilege and backup read/dump checks passed.'
 
     if ($MutationIntegration) {
         Set-DatabaseRole $migrator
@@ -244,6 +304,79 @@ WHERE idempotency_key = 'synthetic-receipt';
         }
         Check-Audit
         'PostgreSQL mutation, HTTP receipt reconciliation and final reference audit checks passed.'
+
+        Set-DatabaseRole $admin
+        # A fresh empty database keeps the reset test independent of the main fixtures and singleton owner.
+        @(
+            "CREATE ROLE $resetOperator LOGIN PASSWORD '$($passwords[$resetOperator])';"
+            "CREATE DATABASE $accessDatabase OWNER $migrator;"
+            "REVOKE CONNECT, TEMPORARY ON DATABASE $accessDatabase FROM PUBLIC;"
+            "GRANT CONNECT ON DATABASE $accessDatabase TO $runtime, $resetOperator;"
+        ) | & (PgTool psql) -X -q -v ON_ERROR_STOP=1
+        if ($LASTEXITCODE -ne 0) { throw 'Failed to initialize the disposable owner reset roles.' }
+        try {
+            $env:PGDATABASE = $accessDatabase
+            Set-DatabaseRole $migrator
+            $env:GOOSE_DBSTRING = "postgres://$migrator@127.0.0.1:$port/$accessDatabase`?sslmode=disable"
+            Run-Native $GoosePath ($gooseFlags + @('up'))
+            Psql @('-f', (Join-Path $fixtures 'owner-reset-grants.sql'))
+            # Reuse the runtime ACL. The backup role has no CONNECT grant for this database.
+            Psql @('-f', (Join-Path $fixtures 'candidate-grants.sql'))
+            Set-DatabaseRole $resetOperator
+            foreach ($statement in @(
+                'SELECT password_hash FROM pvo_ops.owner_account;',
+                'SELECT token_hash FROM pvo_ops.session;',
+                'UPDATE pvo_ops.owner_account SET restore_epoch = now();',
+                'UPDATE pvo_ops.owner_account SET enabled = true;',
+                'SELECT outcome FROM pvo_ops.operation_receipt;',
+                'SELECT * FROM pvo.knowledge_item;',
+                'CREATE TEMP TABLE illegal_probe (id integer);',
+                "SET ROLE $migrator;"
+            )) {
+                Check-Denied $statement
+            }
+            Set-DatabaseRole $migrator
+            $env:PVO_DISPOSABLE_DB = 'YES'
+            $env:PVO_TEST_DATABASE_URL = $env:GOOSE_DBSTRING
+            $env:PVO_TEST_OWNER_RESET_PASSWORD = $passwords[$resetOperator]
+            $cli = Join-Path $scratch "pvo-check$suffix"
+            Push-Location (Join-Path $repo 'backend')
+            try {
+                Run-Native 'go' @('test', '-race', '-count=1', '-v', '-run', '^TestOwnerResetPostgres$', './internal/persistence')
+                Run-Native 'go' @('build', '-o', $cli, './cmd/pvo')
+            } finally {
+                Pop-Location
+            }
+            $env:PVO_DATABASE_URL = $env:GOOSE_DBSTRING
+            'synthetic-initial-cli-password' | & $cli init-owner synthetic-cli-owner
+            if ($LASTEXITCODE -ne 0) { throw 'Could not provision the disposable CLI owner.' }
+            Psql @('-c', @'
+INSERT INTO pvo_ops.session (token_hash, owner_id, credential_version, csrf_hash,
+                             issued_at, expires_at, last_seen_at, recent_auth_until)
+SELECT decode(repeat('66', 32), 'hex'), id, credential_version, decode(repeat('77', 32), 'hex'),
+       statement_timestamp(), statement_timestamp() + interval '1 hour',
+       statement_timestamp(), statement_timestamp() + interval '5 minutes'
+FROM pvo_ops.owner_account WHERE username = 'synthetic-cli-owner';
+'@)
+            Set-DatabaseRole $resetOperator
+            $env:PVO_DATABASE_URL = "postgres://$resetOperator@127.0.0.1:$port/$accessDatabase`?sslmode=disable"
+            'synthetic-replacement-cli-password' | & $cli owner reset synthetic-cli-owner
+            if ($LASTEXITCODE -ne 0) { throw 'The restricted owner-reset CLI failed.' }
+            Set-DatabaseRole $migrator
+            Require-Output (Psql @('-c', @'
+SELECT a.credential_version, s.revoked_at IS NOT NULL, s.recent_auth_until IS NULL
+FROM pvo_ops.owner_account a JOIN pvo_ops.session s ON s.owner_id = a.id
+WHERE a.username = 'synthetic-cli-owner';
+'@)) '2|t|t' 'restricted CLI increments version and revokes the current session'
+            'The built owner-reset CLI passed with the dedicated PostgreSQL role.'
+        } finally {
+            Set-DatabaseRole $admin
+            $env:PGDATABASE = $database
+            Psql @('-c', "ALTER ROLE $resetOperator NOLOGIN PASSWORD NULL;")
+            Require-Output (Psql @('-c', "SELECT rolcanlogin, rolpassword IS NULL FROM pg_authid WHERE rolname = '$resetOperator';")) `
+                'f|t' 'owner reset login disabled and credential removed'
+            Set-DatabaseRole $migrator
+        }
     }
 
     Set-DatabaseRole $migrator

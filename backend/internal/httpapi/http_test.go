@@ -32,6 +32,9 @@ func (m *mock) Current(_ context.Context, t string) (access.Session, error) {
 	}
 	return access.Session{OwnerID: testOwnerID, CSRF: "csrf"}, nil
 }
+func (m *mock) Inspect(ctx context.Context, token string) (access.Session, error) {
+	return m.Current(ctx, token)
+}
 func (m *mock) Logout(context.Context, string) error { m.logout = true; return nil }
 
 func registered(a *API) http.Handler {

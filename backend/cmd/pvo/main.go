@@ -53,7 +53,28 @@ func run() error {
 		return errors.New("database unavailable")
 	}
 	var ready bool
-	if err = pool.QueryRow(ctx, `SELECT to_regclass('pvo.knowledge_item') IS NOT NULL AND to_regclass('pvo_ops.owner_account') IS NOT NULL AND to_regclass('pvo_ops.operation_receipt') IS NOT NULL AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='pvo_ops' AND table_name='owner_account' AND column_name='restore_epoch')`).Scan(&ready); err != nil || !ready {
+	// Check migration metadata without requiring an operator login to read domain data or the restore epoch.
+	err = pool.QueryRow(ctx, `
+		SELECT NOT EXISTS (
+			SELECT 1 FROM (VALUES
+				('pvo', 'knowledge_item'),
+				('pvo_ops', 'owner_account'),
+				('pvo_ops', 'operation_receipt')
+			) AS required(schema_name, table_name)
+			WHERE NOT EXISTS (
+				SELECT 1 FROM pg_catalog.pg_class c
+				JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+				WHERE n.nspname = required.schema_name AND c.relname = required.table_name
+				  AND c.relkind IN ('r', 'p')
+			)
+		) AND EXISTS (
+			SELECT 1 FROM pg_catalog.pg_attribute a
+			JOIN pg_catalog.pg_class c ON c.oid = a.attrelid
+			JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+			WHERE n.nspname = 'pvo_ops' AND c.relname = 'owner_account'
+			  AND a.attname = 'restore_epoch' AND a.attnum > 0 AND NOT a.attisdropped
+		)`).Scan(&ready)
+	if err != nil || !ready {
 		return errors.New("apply reviewed migrations first")
 	}
 	if len(os.Args) > 1 {
@@ -83,6 +104,7 @@ func run() error {
 		return errors.New("credential initialization failed")
 	}
 	a := httpapi.New(access.Service{Store: persistence.AccessStore{Pool: pool}, Verify: credentials.Verify, DummyHash: dummy, Key: key}, origin)
+	a.Logger = slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	a.Receipts = persistence.ReceiptReader{Pool: pool}
 	r := chi.NewRouter()
 	a.Register(r)

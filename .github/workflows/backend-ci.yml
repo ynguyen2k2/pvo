@@ -70,6 +70,8 @@ jobs:
           python -m openapi_spec_validator api/openapi.yaml
       - name: Apply reviewed migrations to the disposable database
         run: bash infra/scripts/migrate-dev.sh
+      - name: Check backup publication failure handling
+        run: bash tests/run-backup-publication-checks.sh
       - name: Generate Go API and SQL adapters (no frontend)
         working-directory: backend
         run: |

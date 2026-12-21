@@ -3,10 +3,11 @@ package persistence
 import (
 	"context"
 	"errors"
+	"time"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"pvo.local/backend/internal/access"
-	"time"
 )
 
 type AccessStore struct{ Pool *pgxpool.Pool }
@@ -36,19 +37,41 @@ func (s AccessStore) Create(ctx context.Context, r access.Record) error {
 		return err
 	})
 }
-func (s AccessStore) Touch(ctx context.Context, h [32]byte, n time.Time) (r access.Record, e error) {
-	var csrf []byte
-	e = s.Pool.QueryRow(ctx, `UPDATE pvo_ops.session s SET last_seen_at=GREATEST(s.last_seen_at,$2) FROM pvo_ops.owner_account a WHERE s.token_hash=$1 AND s.owner_id=a.id AND a.enabled AND s.credential_version=a.credential_version AND s.revoked_at IS NULL AND $2<s.expires_at AND $2<s.last_seen_at+interval '24 hours' RETURNING s.owner_id::text,s.credential_version,s.csrf_hash,s.issued_at,s.expires_at,s.last_seen_at`, h[:], n).Scan(&r.OwnerID, &r.Version, &csrf, &r.Issued, &r.Expires, &r.LastSeen)
-	if e != nil {
-		return r, denied(e)
-	}
-	if len(csrf) != 32 {
-		return r, errors.New("invalid csrf verifier")
-	}
-	copy(r.CSRFHash[:], csrf)
-	r.TokenHash = h
-	return r, nil
+
+const sessionColumns = "s.owner_id::text, s.credential_version, s.csrf_hash, s.issued_at, s.expires_at, s.last_seen_at"
+
+const sessionEligibility = `
+	WHERE s.token_hash = $1 AND s.csrf_hash = $2 AND s.owner_id = a.id
+	  AND a.enabled AND s.credential_version = a.credential_version AND s.revoked_at IS NULL
+	  AND $3::timestamptz < s.expires_at AND $3::timestamptz < s.last_seen_at + interval '24 hours'`
+
+func (s AccessStore) ReadSession(ctx context.Context, token, verifier [32]byte, now time.Time) (access.Record, error) {
+	return s.readSessionRow(ctx, "SELECT "+sessionColumns+" FROM pvo_ops.session s, pvo_ops.owner_account a"+sessionEligibility,
+		token, verifier, now)
 }
+
+func (s AccessStore) TouchSession(ctx context.Context, token, verifier [32]byte, now time.Time) (access.Record, error) {
+	return s.readSessionRow(ctx, `
+		UPDATE pvo_ops.session s SET last_seen_at = GREATEST(s.last_seen_at, $3::timestamptz)
+		FROM pvo_ops.owner_account a`+sessionEligibility+" RETURNING "+sessionColumns, token, verifier, now)
+}
+
+func (s AccessStore) readSessionRow(ctx context.Context, query string, token, verifier [32]byte, now time.Time) (access.Record, error) {
+	var record access.Record
+	var csrf []byte
+	err := s.Pool.QueryRow(ctx, query, token[:], verifier[:], now).
+		Scan(&record.OwnerID, &record.Version, &csrf, &record.Issued, &record.Expires, &record.LastSeen)
+	if err != nil {
+		return record, denied(err)
+	}
+	if len(csrf) != len(record.CSRFHash) {
+		return record, errors.New("invalid csrf verifier")
+	}
+	copy(record.CSRFHash[:], csrf)
+	record.TokenHash = token
+	return record, nil
+}
+
 func (s AccessStore) Revoke(ctx context.Context, h [32]byte, n time.Time) error {
 	return Write(ctx, s.Pool, func(tx pgx.Tx) error {
 		_, e := tx.Exec(ctx, `UPDATE pvo_ops.session SET revoked_at=COALESCE(revoked_at,$2) WHERE token_hash=$1`, h[:], n)

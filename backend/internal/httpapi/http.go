@@ -10,8 +10,11 @@ import (
 	jsonv2 "encoding/json/v2"
 	"errors"
 	"io"
+	"log/slog"
 	"mime"
 	"net/http"
+	"net/netip"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -26,14 +29,16 @@ const CookieName = "__Host-pvo_session"
 type Service interface {
 	Login(context.Context, string, string) (access.Session, string, error)
 	Current(context.Context, string) (access.Session, error)
+	Inspect(context.Context, string) (access.Session, error)
 	Logout(context.Context, string) error
 }
 type API struct {
 	Auth     Service
 	Receipts ReceiptReader
 	Origin   string
+	Logger   *slog.Logger
 	mu       sync.Mutex
-	attempts []time.Time
+	attempts []loginAttempt
 	busy     chan struct{}
 }
 
@@ -69,14 +74,14 @@ func (a *API) Headers(next http.Handler) http.Handler {
 		w.Header().Set("X-Request-ID", id)
 		w.Header().Set("Vary", "Origin")
 		origin := r.Header.Get("Origin")
-		if origin != "" && origin != a.Origin {
+		if len(r.Header.Values("Origin")) > 1 || (origin != "" && origin != a.Origin) {
 			fail(w, 403, api.FORBIDDEN, "Origin not allowed")
 			return
 		}
-		if origin == a.Origin {
+		if origin != "" && origin == a.Origin {
 			w.Header().Set("Access-Control-Allow-Origin", origin)
 			w.Header().Set("Access-Control-Allow-Credentials", "true")
-			w.Header().Set("Access-Control-Expose-Headers", "X-Request-ID")
+			w.Header().Set("Access-Control-Expose-Headers", "X-Request-ID, Retry-After")
 			if r.Method == "OPTIONS" {
 				w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PATCH, PUT, DELETE")
 				w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-CSRF-Token, Idempotency-Key, X-Expected-Revision")
@@ -84,7 +89,7 @@ func (a *API) Headers(next http.Handler) http.Handler {
 				return
 			}
 		}
-		if r.Method != "GET" && r.Method != "HEAD" && origin != a.Origin {
+		if r.Method != "GET" && r.Method != "HEAD" && origin == "" {
 			fail(w, 403, api.FORBIDDEN, "Origin required")
 			return
 		}
@@ -93,21 +98,52 @@ func (a *API) Headers(next http.Handler) http.Handler {
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
-func (a *API) allowLogin() bool {
+
+const (
+	loginWindow      = time.Minute
+	ownerLoginLimit  = 5
+	sourceLoginLimit = 3
+)
+
+type loginAttempt struct {
+	at   time.Time
+	peer netip.Addr
+}
+
+func (a *API) admitLogin(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !a.allowLogin(r.RemoteAddr, time.Now()) {
+			w.Header().Set("Retry-After", strconv.Itoa(int(loginWindow/time.Second)))
+			fail(w, http.StatusTooManyRequests, api.LIMITEXCEEDED, "Try again later")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (a *API) allowLogin(remoteAddr string, now time.Time) bool {
+	// Use the socket peer. Untrusted forwarding headers cannot define a bucket.
+	// A malformed peer shares one fallback bucket.
+	addr, _ := netip.ParseAddrPort(remoteAddr)
+	peer := addr.Addr().Unmap().WithZone("")
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	now := time.Now()
 	keep := a.attempts[:0]
-	for _, t := range a.attempts {
-		if now.Sub(t) < time.Minute {
-			keep = append(keep, t)
+	fromPeer := 0
+	for _, attempt := range a.attempts {
+		if now.Sub(attempt.at) < loginWindow {
+			keep = append(keep, attempt)
+			if attempt.peer == peer {
+				fromPeer++
+			}
 		}
 	}
 	a.attempts = keep
-	if len(keep) >= 5 {
+	// PVO has one owner. Every submitted username shares the account ceiling.
+	if len(keep) >= ownerLoginLimit || fromPeer >= sourceLoginLimit {
 		return false
 	}
-	a.attempts = append(a.attempts, now)
+	a.attempts = append(keep, loginAttempt{at: now, peer: peer})
 	return true
 }
 func sessionCookie(token string, expires time.Time) *http.Cookie {
@@ -144,25 +180,33 @@ func validateLogin(next http.Handler) http.Handler {
 		next.ServeHTTP(w, r)
 	})
 }
-func (a *API) authorize(w http.ResponseWriter, r *http.Request) (access.Session, string, bool) {
+func (a *API) authorize(w http.ResponseWriter, r *http.Request, refresh bool) (access.Session, string, bool) {
 	c, e := r.Cookie(CookieName)
 	if e != nil {
 		writeResponseError(w, r, authError(access.ErrDenied))
 		return access.Session{}, "", false
 	}
-	s, e := a.Auth.Current(r.Context(), c.Value)
+	unsafe := r.Method != http.MethodGet && r.Method != http.MethodHead
+	check := a.Auth.Inspect
+	if refresh && !unsafe {
+		check = a.Auth.Current
+	}
+	s, e := check(r.Context(), c.Value)
 	if e != nil {
 		writeResponseError(w, r, authError(e))
 		return access.Session{}, "", false
 	}
-	if r.Method != "GET" && r.Method != "HEAD" && !hmac.Equal([]byte(r.Header.Get("X-CSRF-Token")), []byte(s.CSRF)) {
-		fail(w, 403, api.CSRFFAILED, "CSRF validation failed")
-		return access.Session{}, "", false
+	if unsafe {
+		csrf := r.Header.Values("X-CSRF-Token")
+		if len(csrf) != 1 || csrf[0] == "" || !hmac.Equal([]byte(csrf[0]), []byte(s.CSRF)) {
+			fail(w, 403, api.CSRFFAILED, "CSRF validation failed")
+			return access.Session{}, "", false
+		}
 	}
 	return s, c.Value, true
 }
 func (a *API) Pending(w http.ResponseWriter, r *http.Request) {
-	if _, _, ok := a.authorize(w, r); ok {
+	if _, _, ok := a.authorize(w, r, false); ok {
 		fail(w, 503, api.PHASEUNAVAILABLE, "Not implemented in this milestone")
 	}
 }

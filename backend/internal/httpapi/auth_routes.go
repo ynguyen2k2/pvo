@@ -12,7 +12,7 @@ import (
 )
 
 func (a *API) Register(r chi.Router) {
-	r.Use(a.Headers)
+	r.Use(a.logRequests, a.Headers)
 	requestError := func(w http.ResponseWriter, _ *http.Request, _ error) {
 		fail(w, 400, api.INVALIDREQUEST, "Invalid request")
 	}
@@ -21,7 +21,7 @@ func (a *API) Register(r chi.Router) {
 		ResponseErrorHandlerFunc: writeResponseError,
 	})
 	auth := api.ServerInterfaceWrapper{Handler: strict, ErrorHandlerFunc: requestError}
-	r.With(validateLogin).Post("/api/v1/auth/login", auth.Login)
+	r.With(validateLogin, a.admitLogin).Post("/api/v1/auth/login", auth.Login)
 	r.With(a.requireSession).Get("/api/v1/auth/session", auth.GetSession)
 	// Keep the session and CSRF checks ahead of generated logout header binding.
 	r.With(a.requireSession).Post("/api/v1/auth/logout", auth.Logout)
@@ -42,7 +42,7 @@ type authorizedSessionKey struct{}
 
 func (a *API) requireSession(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		session, token, ok := a.authorize(w, r)
+		session, token, ok := a.authorize(w, r, true)
 		if ok {
 			ctx := context.WithValue(r.Context(), authorizedSessionKey{}, authorizedSession{session, token})
 			next.ServeHTTP(w, r.WithContext(ctx))
@@ -53,9 +53,6 @@ func (a *API) requireSession(next http.Handler) http.Handler {
 type authRoutes struct{ a *API }
 
 func (h authRoutes) Login(ctx context.Context, req api.LoginRequestObject) (api.LoginResponseObject, error) {
-	if !h.a.allowLogin() {
-		return nil, responseError{429, api.LIMITEXCEEDED, "Try again later"}
-	}
 	select {
 	case h.a.busy <- struct{}{}:
 		defer func() { <-h.a.busy }()

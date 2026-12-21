@@ -3,7 +3,9 @@ param(
     [Parameter(Mandatory)] [string] $PostgresBin,
     [Parameter(Mandatory)] [string] $GoosePath,
     [Parameter(Mandatory)] [string] $AgeBin,
-    [Parameter(Mandatory)] [string] $BashPath
+    [Parameter(Mandatory)] [string] $BashPath,
+    [string] $PrimaryScratchRoot,
+    [string] $RecoveryCopyRoot
 )
 
 $ErrorActionPreference = 'Stop'
@@ -83,6 +85,42 @@ function Stop-Cluster([string] $DataDir) {
     }
 }
 
+function Remove-DrillWorkspace([string] $Directory, [string] $Root, [string] $Prefix) {
+    $resolved = (Resolve-Path -LiteralPath $Directory).Path
+    if ((Split-Path -Parent $resolved) -ne $Root -or (Split-Path -Leaf $resolved) -notlike "$Prefix-*") {
+        throw 'Refusing to remove a path outside the recovery drill directory.'
+    }
+    Remove-Item -LiteralPath $resolved -Recurse
+}
+
+function Assert-RecoveryCopy([string] $Directory, $ExpectedManifest) {
+    $restoredManifest = Get-Content -LiteralPath (Join-Path $Directory 'manifest.json') -Raw | ConvertFrom-Json
+    if ($restoredManifest.format -ne 1 -or $restoredManifest.migration -ne 5 -or $restoredManifest.rolePasswordsIncluded) {
+        throw 'Unexpected copied manifest metadata.'
+    }
+    foreach ($entry in $ExpectedManifest.files) {
+        $matching = @($restoredManifest.files | Where-Object { $_.name -ceq $entry.name })
+        if ($matching.Count -ne 1 -or $matching[0].sha256 -cne $entry.sha256) { throw 'Copied manifest differs from staged manifest.' }
+        $path = Join-Path $Directory $entry.name
+        if (!(Test-Path -LiteralPath $path -PathType Leaf)) { throw 'Encrypted copy is missing a required artifact.' }
+        $artifact = Get-Item -LiteralPath $path
+        if ($artifact.Length -eq 0 -or $artifact.Length -ne $matching[0].bytes -or
+            (Get-FileHash -LiteralPath $artifact.FullName -Algorithm SHA256).Hash -cne $matching[0].sha256) {
+            throw 'Encrypted copy failed manifest verification.'
+        }
+    }
+}
+
+function Require-RecoveryRejection([scriptblock] $Verify, [string] $Expected) {
+    try {
+        & $Verify
+    } catch {
+        if ($_.Exception.Message -ceq $Expected) { return }
+        throw
+    }
+    throw "Recovery verification accepted a fixture expected to fail: $Expected"
+}
+
 function Snapshot([string] $Schema) {
     (Psql @('-v', "fixture_schema=$Schema", '-v', 'full_snapshot=true', '-f', (Join-Path $fixtures 'snapshot.sql'))) -join "`n"
 }
@@ -96,17 +134,44 @@ foreach ($name in $envNames) { $priorEnv[$name] = [Environment]::GetEnvironmentV
 
 $tempRoot = [IO.Path]::TrimEndingDirectorySeparator((Resolve-Path -LiteralPath ([IO.Path]::GetTempPath())).Path)
 $scratch = Join-Path $tempRoot ('pvo-restore-drill-' + [Guid]::NewGuid().ToString('N'))
-$sourceData = Join-Path $scratch 'source-db'
+$primaryRoot = $null
+$primaryScratch = $scratch
+if ($PSBoundParameters.ContainsKey('PrimaryScratchRoot')) {
+    $primaryDirectory = Get-Item -LiteralPath $PrimaryScratchRoot
+    if ($primaryDirectory.PSProvider.Name -ne 'FileSystem' -or !$primaryDirectory.PSIsContainer) {
+        throw 'PrimaryScratchRoot must be an existing filesystem directory.'
+    }
+    $primaryRoot = [IO.Path]::TrimEndingDirectorySeparator($primaryDirectory.FullName)
+    $primaryScratch = Join-Path $primaryRoot ('pvo-restore-primary-' + [Guid]::NewGuid().ToString('N'))
+}
+$sourceData = Join-Path $primaryScratch 'source-db'
 $targetData = Join-Path $scratch 'target-db'
-$staging = Join-Path $scratch 'backup-staging'
+$staging = Join-Path $primaryScratch 'backup-staging'
 $copy = Join-Path $scratch 'recovery-copy'
+$recoveryRoot = $null
+$storedCopy = $copy
+if ($PSBoundParameters.ContainsKey('RecoveryCopyRoot')) {
+    $directory = Get-Item -LiteralPath $RecoveryCopyRoot
+    if ($directory.PSProvider.Name -ne 'FileSystem' -or !$directory.PSIsContainer) {
+        throw 'RecoveryCopyRoot must be an existing filesystem directory.'
+    }
+    $recoveryRoot = [IO.Path]::TrimEndingDirectorySeparator($directory.FullName)
+    $storedCopy = Join-Path $recoveryRoot ('pvo-restore-copy-' + [Guid]::NewGuid().ToString('N'))
+}
 $keyDir = Join-Path $scratch 'keys'
 $key = Join-Path $keyDir 'recovery.agekey'
 $wrongKey = Join-Path $keyDir 'wrong.agekey'
 $passed = $false
+$separateCopyCreated = $false
+$artifactNames = @()
 
 try {
+    if ($primaryRoot) { New-Item -ItemType Directory -Path $primaryScratch | Out-Null }
     New-Item -ItemType Directory -Path $scratch, $staging, $copy, $keyDir | Out-Null
+    if ($recoveryRoot) {
+        New-Item -ItemType Directory -Path $storedCopy | Out-Null
+        $separateCopyCreated = $true
+    }
     if ($IsWindows) {
         $acl = Get-Acl -LiteralPath $keyDir
         $acl.SetAccessRuleProtection($true, $false)
@@ -214,10 +279,12 @@ WHERE a.enabled AND a.credential_version = s.credential_version AND s.revoked_at
         })
     }
     $manifest | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $staging 'manifest.json') -Encoding utf8
-    foreach ($name in @($archive.Name, $checksum, 'roles.sql.age', 'manifest.json')) {
-        $artifact = Join-Path $staging $name
-        Copy-Item -LiteralPath $artifact -Destination $copy
-        Remove-Item -LiteralPath $artifact
+    $artifactNames = @($archive.Name, $checksum, 'roles.sql.age', 'manifest.json')
+    foreach ($name in $artifactNames) {
+        Copy-Item -LiteralPath (Join-Path $staging $name) -Destination $storedCopy
+    }
+    foreach ($name in $artifactNames) {
+        Remove-Item -LiteralPath (Join-Path $staging $name)
     }
     'Encrypted database and role archives copied with a manifest. The staging copies were removed.'
 
@@ -226,20 +293,40 @@ WHERE a.enabled AND a.credential_version = s.credential_version AND s.revoked_at
     $outageAt = [DateTimeOffset]::UtcNow
     $recoveryTimer = [Diagnostics.Stopwatch]::StartNew()
     Stop-Cluster $sourceData
-
-    $restoredManifest = Get-Content -LiteralPath (Join-Path $copy 'manifest.json') -Raw | ConvertFrom-Json
-    if ($restoredManifest.format -ne 1 -or $restoredManifest.migration -ne 5 -or $restoredManifest.rolePasswordsIncluded) {
-        throw 'Unexpected copied manifest metadata.'
-    }
-    foreach ($entry in $manifest.files) {
-        $matching = @($restoredManifest.files | Where-Object { $_.name -ceq $entry.name })
-        if ($matching.Count -ne 1 -or $matching[0].sha256 -cne $entry.sha256) { throw 'Copied manifest differs from staged manifest.' }
-        $artifact = Get-Item -LiteralPath (Join-Path $copy $entry.name)
-        if ($artifact.Length -eq 0 -or $artifact.Length -ne $matching[0].bytes -or
-            (Get-FileHash -LiteralPath $artifact.FullName -Algorithm SHA256).Hash -cne $matching[0].sha256) {
-            throw 'Encrypted copy failed manifest verification.'
+    if ($separateCopyCreated) {
+        foreach ($name in $artifactNames) {
+            Copy-Item -LiteralPath (Join-Path $storedCopy $name) -Destination $copy
         }
+        'Encrypted artifacts retrieved from the selected recovery directory with the source offline.'
     }
+
+    # Simulate a failed copy and damaged ciphertext without changing the good copy.
+    $probe = Join-Path $scratch 'rejected-recovery-copy'
+    New-Item -ItemType Directory -Path $probe | Out-Null
+    foreach ($name in @($archive.Name, $checksum, 'manifest.json')) {
+        Copy-Item -LiteralPath (Join-Path $copy $name) -Destination $probe
+    }
+    Require-RecoveryRejection { Assert-RecoveryCopy $probe $manifest } 'Encrypted copy is missing a required artifact.'
+    Copy-Item -LiteralPath (Join-Path $copy 'roles.sql.age') -Destination $probe
+
+    $damaged = Join-Path $probe $archive.Name
+    $ciphertext = [IO.File]::Open($damaged, [IO.FileMode]::Open, [IO.FileAccess]::ReadWrite)
+    try {
+        $last = $ciphertext.Seek(-1, [IO.SeekOrigin]::End)
+        $byte = $ciphertext.ReadByte()
+        $ciphertext.Position = $last
+        $ciphertext.WriteByte([byte]($byte -bxor 1))
+    } finally {
+        $ciphertext.Dispose()
+    }
+    Require-RecoveryRejection { Assert-RecoveryCopy $probe $manifest } 'Encrypted copy failed manifest verification.'
+    $env:PVO_DRILL_ARCHIVE = $damaged
+    $env:PVO_DRILL_KEY = $key
+    Run-Bash 'if age --decrypt -i "$PVO_DRILL_KEY" "$PVO_DRILL_ARCHIVE" >/dev/null 2>&1; then echo "Damaged ciphertext unexpectedly decrypted." >&2; exit 1; fi'
+    Require-Output (Test-Path -LiteralPath $targetData) 'False' 'restore target untouched by rejected copies'
+    'Missing role archive and damaged ciphertext were rejected before restore.'
+
+    Assert-RecoveryCopy $copy $manifest
     $env:PVO_BACKUP_DIR = $copy
     $env:PVO_DRILL_CHECKSUM = $checksum
     $env:PVO_DRILL_ARCHIVE = Join-Path $copy $archive.Name
@@ -326,13 +413,26 @@ SELECT (SELECT count(*) FROM pvo_ops.session WHERE revoked_at IS NOT NULL),
     try {
         try { Stop-Cluster $targetData } finally { Stop-Cluster $sourceData }
         if ($passed) {
-            $resolved = (Resolve-Path -LiteralPath $scratch).Path
-            if ((Split-Path -Parent $resolved) -ne $tempRoot -or (Split-Path -Leaf $resolved) -notlike 'pvo-restore-drill-*') {
-                throw 'Refusing to remove a path outside the recovery drill directory.'
-            }
-            Remove-Item -LiteralPath $resolved -Recurse
+            Remove-DrillWorkspace $scratch $tempRoot 'pvo-restore-drill'
+            if ($primaryRoot) { Remove-DrillWorkspace $primaryScratch $primaryRoot 'pvo-restore-primary' }
         } elseif (Test-Path -LiteralPath $scratch) {
             Write-Warning "Stopped synthetic recovery workspace retained for diagnostics: $scratch"
+            if ($primaryRoot) { Write-Warning "Stopped synthetic source retained for diagnostics: $primaryScratch" }
+        }
+        if ($separateCopyCreated) {
+            $resolvedCopy = (Resolve-Path -LiteralPath $storedCopy).Path
+            $copyInfo = Get-Item -LiteralPath $resolvedCopy
+            if ($resolvedCopy -ne $storedCopy -or (Split-Path -Parent $resolvedCopy) -ne $recoveryRoot -or
+                ($copyInfo.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                throw 'Refusing to clean up an unexpected recovery directory.'
+            }
+            foreach ($name in $artifactNames) {
+                $artifact = Join-Path $resolvedCopy $name
+                if (Test-Path -LiteralPath $artifact -PathType Leaf) { Remove-Item -LiteralPath $artifact }
+            }
+            if (!(Get-ChildItem -LiteralPath $resolvedCopy -Force | Select-Object -First 1)) {
+                Remove-Item -LiteralPath $resolvedCopy
+            }
         }
     } finally {
         Remove-Item -LiteralPath $key, $wrongKey -ErrorAction SilentlyContinue

@@ -9,9 +9,8 @@ import (
 
 var ErrInvalidItem = errors.New("invalid item snapshot or incomplete lineage")
 
-// Item is the scalar and type-membership portion of a knowledge item snapshot.
-// Owned captures and media are intentionally not represented yet. Independent
-// forms and meanings are not recursively copied into this snapshot.
+// Item is the candidate snapshot of an item and its owned records. Independent
+// forms, meanings and occurrences are represented only by references.
 // Catalog identifiers are not content identities and must not appear as origins.
 type Item struct {
 	ID, LanguageID, CanonicalFormID string
@@ -20,26 +19,18 @@ type Item struct {
 	TypeIDs                         []string
 	Notes                           *string
 	NotesOrigins                    []string
+	Captures                        []Capture
 }
 
 // ItemComponents encodes independently retained fields. The caller must validate
 // catalog membership, canonical ownership, live identity dispositions and full
-// copied-content lineage inside the mutation transaction. This partial codec must
-// not be used to mark a persisted aggregate revision complete.
+// copied-content lineage inside the mutation transaction. The caller also needs
+// to establish that the supplied owned records are complete.
 func ItemComponents(i Item) ([]Component, error) {
 	if !operations.ValidID(i.ID) || !operations.ValidID(i.LanguageID) || !operations.ValidID(i.CanonicalFormID) || i.ID == i.CanonicalFormID {
 		return nil, ErrInvalidItem
 	}
-	switch i.OwnState {
-	case "active", "archived":
-		if i.PriorState != nil {
-			return nil, ErrInvalidItem
-		}
-	case "soft_deleted":
-		if i.PriorState == nil || (*i.PriorState != "active" && *i.PriorState != "archived") {
-			return nil, ErrInvalidItem
-		}
-	default:
+	if !validNodeState(i.OwnState, i.PriorState) {
 		return nil, ErrInvalidItem
 	}
 	cs := []Component{}
@@ -85,5 +76,5 @@ func ItemComponents(i Item) ([]Component, error) {
 	} else if len(i.NotesOrigins) != 0 {
 		return nil, ErrInvalidItem
 	}
-	return cs, nil
+	return appendItemCaptures(cs, i)
 }

@@ -19,6 +19,7 @@ import (
 	"pvo.local/backend/internal/credentials"
 	"pvo.local/backend/internal/generated/api"
 	"pvo.local/backend/internal/httpapi"
+	"pvo.local/backend/internal/operations"
 )
 
 const receiptTestOrigin = "https://pvo-receipt-test.invalid"
@@ -75,7 +76,7 @@ func startReceiptHTTP(t *testing.T, ctx context.Context, config *pgxpool.Config,
 	return h
 }
 
-func (h receiptHTTP) check(t *testing.T, key, operationID string) {
+func (h receiptHTTP) check(t *testing.T, key, operationID string, expectedHeads ...operations.Head) {
 	t.Helper()
 	r, body := h.call(t, http.MethodGet, "/receipts/"+key, receiptTestOrigin, "")
 	var receipt api.Receipt
@@ -93,10 +94,22 @@ func (h receiptHTTP) check(t *testing.T, key, operationID string) {
 	}
 	if receipt.State != api.Committed || receipt.OperationId == nil || receipt.OperationId.String() != operationID ||
 		receipt.Outcome == nil || receipt.Outcome.OperationId.String() != operationID ||
-		len(receipt.Outcome.AffectedHeads) != 1 || receipt.Outcome.AffectedHeads[0].RevisionId.String() != operationID ||
 		receipt.ExpiresAt == nil || !receipt.ExpiresAt.After(receipt.Outcome.CommittedAt) ||
 		!receipt.ExpiresAt.Equal(receipt.Outcome.CommittedAt.Add(7*24*time.Hour)) {
 		t.Fatalf("incorrect committed receipt: %s", body)
+	}
+	if len(expectedHeads) == 0 {
+		if len(receipt.Outcome.AffectedHeads) != 1 || receipt.Outcome.AffectedHeads[0].RevisionId.String() != operationID {
+			t.Fatal("incorrect single-revision outcome")
+		}
+	} else {
+		heads := make([]operations.Head, 0, len(receipt.Outcome.AffectedHeads))
+		for _, head := range receipt.Outcome.AffectedHeads {
+			heads = append(heads, operations.Head{SubjectID: head.SubjectId.String(), RevisionID: head.RevisionId.String()})
+		}
+		if err := operations.MatchExpectedHeads(expectedHeads, heads); err != nil {
+			t.Fatal("incorrect grouped revision heads")
+		}
 	}
 	t.Log("GET receipt returned 200 committed with the persisted outcome and expiry.")
 }
@@ -110,16 +123,23 @@ func (h receiptHTTP) checkGuards(t *testing.T, key string) {
 	}{
 		{http.MethodGet, "/receipts/bad-key", receiptTestOrigin, 400, api.INVALIDREQUEST},
 		{http.MethodGet, "/receipts/" + key, "https://foreign-origin.invalid", 403, api.FORBIDDEN},
-		{http.MethodPost, "/capture/commits", receiptTestOrigin, 503, api.PHASEUNAVAILABLE},
-		{http.MethodPost, "/capture/previews", receiptTestOrigin, 503, api.PHASEUNAVAILABLE},
-		{http.MethodPatch, "/meanings/" + mutationSubject, receiptTestOrigin, 503, api.PHASEUNAVAILABLE},
-		{http.MethodPut, "/items/20000000-0000-4000-8000-000000000001/forms", receiptTestOrigin, 503, api.PHASEUNAVAILABLE},
-		{http.MethodPost, "/lifecycle/plans", receiptTestOrigin, 503, api.PHASEUNAVAILABLE},
-		{http.MethodPost, "/lifecycle/commits", receiptTestOrigin, 503, api.PHASEUNAVAILABLE},
 	} {
 		r, body := h.call(t, test.method, test.path, test.origin, "")
 		checkReceiptError(t, r, body, test.status, test.code)
 	}
+	// Exercise the complete gated route inventory over HTTPS with a real session.
+	pathParams := strings.NewReplacer("{id}", mutationSubject, "{dimension}", "tone")
+	checkPendingRoutes := func(t *testing.T, h receiptHTTP, status int, code api.ErrorCode) {
+		for _, route := range httpapi.PendingRoutes {
+			path := pathParams.Replace(strings.TrimPrefix(route.Path, "/api/v1"))
+			res, body := h.call(t, route.Method, path, receiptTestOrigin, "")
+			checkReceiptError(t, res, body, status, code)
+		}
+	}
+	t.Run("authenticated_phase_gate", func(t *testing.T) {
+		checkPendingRoutes(t, h, 503, api.PHASEUNAVAILABLE)
+	})
+
 	// Retain the original cookie in a different client so logout verifies server-side revocation.
 	staleClient := *h.client
 	jar, err := cookiejar.New(nil)
@@ -135,9 +155,15 @@ func (h receiptHTTP) checkGuards(t *testing.T, key string) {
 	}
 	r, body := h.call(t, http.MethodGet, "/receipts/"+key, receiptTestOrigin, "")
 	checkReceiptError(t, r, body, 401, api.UNAUTHENTICATED)
+	t.Run("signed_out_denied", func(t *testing.T) {
+		checkPendingRoutes(t, h, 401, api.UNAUTHENTICATED)
+	})
 	h.client = &staleClient
 	r, body = h.call(t, http.MethodGet, "/receipts/"+key, receiptTestOrigin, "")
 	checkReceiptError(t, r, body, 401, api.UNAUTHENTICATED)
+	t.Run("revoked_cookie_denied", func(t *testing.T) {
+		checkPendingRoutes(t, h, 401, api.UNAUTHENTICATED)
+	})
 }
 
 func checkReceiptError(t *testing.T, r *http.Response, body []byte, status int, code api.ErrorCode) {
@@ -145,7 +171,7 @@ func checkReceiptError(t *testing.T, r *http.Response, body []byte, status int, 
 	var response api.Error
 	if err := json.Unmarshal(body, &response); err != nil || r.StatusCode != status ||
 		response.Code != code || response.RequestId != r.Header.Get("X-Request-ID") {
-		t.Fatalf("got %d %s, want HTTP %d %s", r.StatusCode, body, status, code)
+		t.Fatalf("%s %s returned %d %s, want HTTP %d %s", r.Request.Method, r.Request.URL.Path, r.StatusCode, body, status, code)
 	}
 }
 

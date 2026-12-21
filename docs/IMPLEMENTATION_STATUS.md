@@ -1,5 +1,121 @@
 # M0 implementation status
 
+## M0 restore from the local project backup folder — 2026-12-19
+
+- Used the local Git-ignored backups directory as RecoveryCopyRoot. The source and target clusters used disposable Windows temporary folders. PostgreSQL 18.7, Goose 3.24.1 and age 1.4.0 restored the synthetic backup from the project folder after the source stopped.
+- Checksums, decryption, schema ownership, revision integrity and post-restore quarantine passed. The run measured a backup age of 1.9 seconds and outage-to-verification of 21.8 seconds. Invalid recovery copies still failed before restore. The drill removed its files and Git continued to ignore the backup folder.
+- This verified the project folder as a local recovery location. The off-PC copy and owner approval of the database permission plan remain open.
+
+## M0 backup retention inventory — 2026-12-19
+
+- Added a read-only backup inventory checker. It verifies checksum pairs and reports recovery point age, the seven most recent completed UTC days and four most recent completed UTC weeks. The same archive can cover its day and week. An archive with an invalid checksum, missing checksum, or future timestamp does not count.
+- A local PowerShell fixture passed with ten valid checksum pairs. Corrupting the newest file and omitting an older checksum caused the checker to report a stale recovery point and missing daily and weekly coverage. Neither check wrote to the input directory.
+- The inventory verifies coverage and file checksums. Restore verification, actual scheduled runs, owner sign-off and independent storage are still required. [PostgreSQL role and recovery review](POSTGRESQL_ROLE_REVIEW.md)
+
+## M0 runtime database permission audit — 2026-12-19
+
+- PostgreSQL 18.7 with Goose 3.24.1 matched the runtime fixture account against an exact allowlist across the application schemas. It held all 32 expected column permissions, zero extra tested column permissions, zero grant options and zero table-level delete, truncate, trigger or maintenance privileges.
+- The disposable -MutationIntegration run also passed the existing migration, role, transaction, HTTP receipt and reference audit checks. The new inventory check runs under the real restricted fixture login.
+- The reviewed permission plan is ready for owner sign-off. Actual production privileges and off-instance restore verification remain open. [PostgreSQL role review](POSTGRESQL_ROLE_REVIEW.md)
+
+## M0 session activity authorization — 2026-12-19
+
+- Unsafe requests and phase-gated routes inspect session state without refreshing idle activity. Successful session reads retain their refresh behavior. The PostgreSQL refresh checks the session verifier before updating last_seen_at.
+- Go 1.27.5 passed go vet and the race suite against the staged code. A sandboxed PostgreSQL start failed at Windows restricted-token creation. The approved rerun passed the full disposable PostgreSQL 18.7 suite with Goose 3.24.1 and -MutationIntegration. The staged changes were then applied to the local integration worktree.
+- The HTTPS regression test used the dedicated runtime role. A CSRF rejection, gated reads and writes, and a mismatched verifier left the original idle deadline in force. At the deadline PostgreSQL rejected the session. Normal renewal, absolute expiry and logout still passed.
+
+## M0 recovery destination rehearsal and baseline audit — 2026-12-19
+
+- Added RecoveryCopyRoot to the disposable restore drill. Only encrypted archives, a checksum and a manifest are copied to the selected directory. The drill retrieves them after the source stops and verifies them before starting the target. Cleanup removes only the drill artifacts and preserves adjacent files.
+- A synthetic rehearsal on this PC used a selected temporary backup directory. PostgreSQL 18.7, Goose 3.24.1 and age 1.4.0 verified retrieval with the source stopped, backup integrity, role ownership and quarantine. Measured backup age was 3.9 seconds and outage-to-verification took 44.0 seconds. No off-instance destination was used.
+- Python 3.12.16 passed baseline SQL and migration equivalence, seven Inbox enum checks, the 67 gated-route inventory check, 20 schema fixtures and independent OpenAPI validation. The script reported its optional FastAPI validation unavailable.
+- The review found local evidence for revision handling, API outcomes and conflicts. Production role approval, the intended browser/proxy boundary and a restore from the approved off-instance storage location remain open. See the five-group [M0 checklist](BACKEND_IMPLEMENTATION_PLAN.md#m0-checklist).
+
+## M0 shared revision recorder coverage — 2026-12-19
+
+- The transaction recorder now handles all eight revision subjects. It checks retained predecessors against live typed snapshots, appends changed subjects under a single change set and verifies persisted heads. Form ownership, classification dimension and occurrence source remain fixed in ordinary edits.
+- Go 1.27.5 on Windows passed go vet and the race suite. The disposable PostgreSQL 18.7 runner with Goose 3.24.1 and -MutationIntegration verified a no-op and stale heads across a mixed relationship, source, occurrence, vocabulary and form batch. It rejected a divergent complete predecessor. A duplicate revision injected after earlier appends rolled back the batch. Retrying committed four grouped revisions, with the unchanged form omitted. This evidence combines with the existing item, meaning, usage and alternate-form cases.
+- The new write coverage uses synthetic transactions. Each domain workflow still needs its own authorization, dependency guards, final validation and receipt integration before its route can be enabled. Production roles and off-instance recovery remain outstanding.
+
+## M0 relationship and source revision serialization — 2026-12-19
+
+- The eight approved revision subjects now have typed snapshot serializers and transaction-scoped PostgreSQL readers. The relationship snapshot retains endpoint IDs and its own explanation and review flag. The source snapshot keeps the source fields. The occurrence snapshot keeps source and endpoint references, its own text and media, including field-level provenance.
+- Go 1.27.5 on Windows passed go vet and the race suite. The disposable PostgreSQL 18.7 suite with Goose 3.24.1 and -MutationIntegration round-tripped all three new snapshot types through JSONB storage and the revision-head reader, retained exact whitespace and Unicode, excluded capture-owned media and rejected missing media lineage.
+- Writers for vocabulary, relationships, sources and occurrences still need their workflow-specific guards and final invariants. Production role approval and off-instance recovery remain open.
+
+## M0 classification value revision serialization — 2026-12-19
+
+- Audited all eight approved revision subjects. Five have executable serializers. Relationships, sources and source occurrences still need serializers and PostgreSQL readers. [Revision serialization coverage](MUTATION_FOUNDATION.md)
+- Classification values use the existing seed field.v1 shape. The serializer preserves explicit null definitions, canonical Dialect language lists and per-field origins. The transaction reader rejects missing provenance. No catalog writes or new API routes are enabled.
+- Go 1.27.5 on Windows passed go vet and the full race suite. The disposable PostgreSQL 18.7 runner with Goose 3.24.1 and -MutationIntegration matched all 51 approved seed heads, including inactive values and Dialect lists, and rejected a fixture with missing label lineage.
+
+## M0 request logging and recovery failure checks — 2026-12-19
+
+- The development API writes JSON request events to standard error with a server-generated request ID, route template, HTTP status and duration. Go tests exercised a failed login, denied protected read and missing route. The log excluded supplied passwords, credentials, cookies, CSRF tokens, request IDs, path values, queries and store diagnostics.
+- Go 1.27.5 on Windows passed go vet, the full race suite and go build. A first restore run stopped because the cached PostgreSQL tools lacked pg_dumpall. The rerun used the complete PostgreSQL 18.7 binaries, Goose 3.24.1 and age 1.4.0. The recovery verifier rejected a missing role archive, damaged ciphertext and an unrelated recovery key before starting a target cluster.
+- The verified copy restored with the source stopped. Ownership, migrations, integrity audit and quarantine checks passed. The synthetic backup was about 1.5 seconds old and local outage-to-verification took 39.9 seconds. The source on D: and copy on C: were on the same PC, so off-instance storage and production role approval remain open.
+
+## M0 in-flight session expiry and route authorization — 2026-12-19
+
+- On integration base 0bd093b with local changes, Go 1.27.5 on Windows passed go vet and the full race suite. PostgreSQL 18.7 with Goose 3.24.1 passed the disposable runner with -MutationIntegration.
+- In separate absolute- and idle-expiry tests, the meaning mutation staged its typed revision and head while the session was valid. The PostgreSQL clock then crossed the deadline before the final authorization check. Both writes returned an access denial with no committed outcome. An independent connection checked the prior definition, revision, lineage, head and counts. HTTPS receipt lookup returned unknown_or_expired. A valid session then reused the same request and key, committed one revision and returned its persisted receipt.
+- The HTTPS test exercised 67 pending operations using the actual cookie and PostgreSQL session. Every operation returned PHASE_UNAVAILABLE while the session was valid and UNAUTHENTICATED with either a missing or a revoked cookie. This includes export routes. The test used the Go HTTPS fixture and a disposable database.
+
+## M0 concurrent canonical item creation — 2026-12-18
+
+- On integration base 0bd093b with local changes, Go 1.27.5 on Windows passed go vet and the full race suite. The disposable PostgreSQL 18.7 suite with Goose 3.24.1 and -MutationIntegration passed.
+- The synthetic creation fixture committed a normalized canonical form, the exact original capture, typed item and form revisions, provenance, both heads and one receipt together. An independent connection verified root ancestry, revision timestamps and the shared change set. HTTPS receipt lookup returned both affected heads.
+- Two PostgreSQL sessions observed the mutation lock. The second session detected the newly committed exact match without creating an item or receipt. After reviewing the new candidate heads, an explicit distinct choice succeeded. Matching text in another language did not require that review. Same-key replay returned the original outcome. An injected final-state failure rolled back the item, canonical form, capture, history and change set and left no committed receipt.
+- This is a synthetic M0 test of an exact-match review guard. Production capture preview and commit, approximate matching and the full approved identity decision flow remain gated.
+
+## M0 HTTPS session and login admission — 2026-12-18
+
+- Login admission uses a rolling one-minute window for the single-owner account and the connection peer. The development defaults are five attempts total and three from one peer, with one verifier at a time. The limiter ignores forwarded headers and returns Retry-After on throttling. Duplicate Origin and CSRF headers are rejected.
+- Go 1.27.5 on Windows passed go vet and the Go race suite. The strict Chi test exercised both admission limits, forged forwarding headers, IPv4-mapped IPv6, and retry after the window elapses. The PostgreSQL 18.7 HTTPS fixture used the dedicated runtime role and genuine signed-in sessions with an injected clock. It verified cookie and CORS attributes, malformed sessions, idle refresh, 24-hour idle and seven-day absolute expiry, duplicate request headers, and revocation after logout.
+- This evidence uses a Go TLS test server. Browser and production proxy verification, recent-auth protection for later destructive operations, and production database role and recovery approval remain open.
+
+## M0 aggregate revisions and receipts — 2026-12-18
+
+- The internal item, meaning and usage recorder compares each complete retained predecessor to the live snapshot before the write. It records changed snapshots and field origins under one change set, compares and swaps their heads, and verifies all final heads against the persisted live state. An unchanged snapshot creates neither a revision nor a change set.
+- Go 1.27.5 on Windows passed go vet and the full race test suite. Disposable PostgreSQL 18.7 with Goose 3.24.1 verified marker and stale predecessor rejection, an unchanged batch, a provenance-only change, first revision creation and rollback after an earlier append. The synthetic meaning mutation now uses the typed recorder for two-session contention, rollback after receipt insertion, and HTTPS receipt reconciliation before and after an interrupted commit. Assertions checked the live definition, its typed snapshot and origins, the history head, change set and receipt together.
+- Domain use cases still need their full dependency guards and final invariants before routes can be enabled. Production role approval and recovery from independently stored backup media remain open.
+
+## M0 item, meaning and usage history snapshots — 2026-12-18
+
+Added transaction-scoped PostgreSQL loaders and typed components for item captures and capture-owned media, and for meaning and usage assignments and fragments. Snapshots preserve field-level lineage, record explicit selections and inherited state, and retain references to independently owned content.
+
+Passed Go vet, the full Go race test suite, and the disposable PostgreSQL 18.7 suite with the new aggregate snapshot test. The PostgreSQL test checked raw capture text, media ownership, assignment state and lineage, and rejected missing provenance and inconsistent assignments.
+
+This snapshot work preceded the stored head comparison and atomic revision append described above. Complete validation remains a responsibility of each domain use case.
+
+## M0 form revision and receipt verification — 2026-12-18
+
+- Internal alternate-form edits now use the shared typed form recorder to append history. The existing head must be a complete retained snapshot that matches the live form and its origins, including when the submitted edit would leave the text unchanged. Final validation checks the newly written head before a receipt can be saved.
+- PostgreSQL 18.7 with Goose 3.24.1 rejected a mismatched predecessor and rolled back an injected mismatch in the successor. The authenticated HTTPS receipt lookup returned only the key and unknown state for both rejected edits. A successful edit returned its operation, change set and form revision IDs. The existing forced receipt-insert rollback and same-key replay checks also passed.
+- Go 1.27.5 Windows amd64 passed `go test -race -count=1 ./...`. The disposable PostgreSQL runner passed with `-MutationIntegration`. Item and semantic aggregate coverage, production role approval and off-instance recovery evidence remain open.
+
+## M0 PostgreSQL role and recovery verification — 2026-12-18
+
+- Reviewed the operational DDL and candidate role boundaries in [the PostgreSQL role review](POSTGRESQL_ROLE_REVIEW.md). PostgreSQL 18.7 denied outsider connections after CONNECT was revoked and denied temporary tables and privileged operations to the fixture roles.
+- Go 1.27.5 and Goose 3.24.1 passed the disposable mutation and HTTPS receipt suite. A separate database verified runtime login, refresh and logout, denial of runtime password reset, and success with the built reset CLI under a dedicated operator role. The CLI checks migration metadata without requiring that operator to read domain rows or the restore epoch.
+- The backup publication regression check injected checksum and sidecar failures and found no published partial pairs. The successful path verified the checksum. The encrypted recovery drill used PostgreSQL 18.7 and age 1.4.0, with the synthetic source and staging on physical disk 0 (D:) and the copy and target on physical disk 1 (C:). With the source stopped, verification completed in 36.0 seconds from a backup approximately 1.6 seconds old. Role metadata, audit and quarantine checks passed.
+- The separate disks are in one PC. Production role approval, off-instance recovery, schedule and retention, and the remaining M0 acceptance checks are open.
+
+## Live-route M0 contract tests — 2026-12-18
+
+- Added 15 cases to the strict Chi contract suite. The 21 focused cases cover login origin and admission checks, session and logout errors, and receipt lookup access, unavailable storage, and response redaction. They use Go's HTTP test recorder, an authentication service double, and a receipt reader double.
+- Go 1.27.5 on Windows amd64 passed the focused tests and `go test -race -count=1 ./...`. The disposable PostgreSQL 18.7 runner with Goose 3.24.1 and `-MutationIntegration` separately passed migrations, role checks, transaction rollback and contention, and real HTTPS receipt reconciliation before and after an interrupted commit.
+- All five M0 acceptance groups remain open. The next M0 task is to review the proposed production grants and operational DDL against the disposable fixture results.
+
+## React library migration — 2026-12-18
+
+- Working-tree source switches the live React app from TanStack Query and Fetch to injected RTK Query endpoints over one Axios client. The catalog serves Quick Capture, Collection Studio, Vocabulary and Settings. Library and Inbox share search, and item detail, receipt lookup, session lookup and logout have typed endpoints. Login calls the shared client directly so the password stays outside Redux actions. Capture preview and commit remain phase-gated.
+- Each signed-in workspace receives a new store. Leaving it aborts requests, resets the API cache and unmounts drafts and search state. Redux owns shared theme and capture-language preferences. Only those browser defaults persist. Zod checks login input, session responses, receipt input and visible receipt fields, browser preferences and API error codes.
+- Node 24.24.0 and npm 11.21.3: npm install hit a denied registry connection (EACCES). The offline retry returned ENOTCACHED for Redux Toolkit. The manifest and lockfile still describe the prior stack, including TanStack Query. Audit could not reach its registry endpoint. The TypeScript 5.8.3 build stopped at missing migration dependencies before Vite. Offline npm ci passed in a scratch directory for the prior lockfile. No audit fixes were applied.
+- OpenAPI TypeScript 7.6.1 regenerated the approved v1.1 types with no tracked diff. Go 1.27.5 on Windows passed go test -count=1 ./... without a database, using the existing test doubles where applicable. Migrated frontend browser testing, live Go/PostgreSQL communication, cross-tab session behavior, and M0 acceptance remain open. The TypeScript parser reported zero syntax errors across 33 files. The optional Python baseline script could not import its cached jsonschema dependency. The read-only Git directory blocked staging at .git/index.lock.
+- Follow-up restored the previous query refresh behavior on screen entry, window focus and reconnect. Workspace teardown removes the listeners before canceling requests and resetting the cache. A lockfile-only install from a scratch copy again failed with EACCES at the Redux Toolkit registry request. The repository manifest and lockfile still match the prior stack. OpenAPI type regeneration again produced no tracked diff. The production build reached TypeScript and stopped at missing dependencies, so the refresh behavior, clean install and audit still need verification with the migrated dependency set.
+- Finalization retry in ChatGPT Work Mode regenerated the types with openapi-typescript 7.6.1 to a temporary file and confirmed an exact SHA-256 match with the working tree. `git diff --check` passed. A fresh npm cache still received EACCES for Redux Toolkit metadata, and the audit endpoint request failed even with the existing lockfile. The `.git` directory denied writes. The dependency update, clean install, production build, Edge smoke tests and local commit remain pending. Backend work stayed paused.
+
 ## Prototype preview under `frontend/`
 
 The public UI is maintained in `frontend/preview/index.html` and rendered directly at the GitHub Pages root. The former top-level `react/` output and standalone frontend workflow were removed. The React source and production build remain in `frontend/`. The integration branch verifies its TypeScript generation and build in backend CI.
@@ -7,6 +123,8 @@ The public UI is maintained in `frontend/preview/index.html` and rendered direct
 The preview follows the standalone prototype and keeps its existing Collection Studio, Profile and settings flows. The revised UI adds in-row clear text and language controls, removes internal design labels, and remembers theme, density and language defaults. Profile and password interactions use sample data.
 
 Edge 159.0.4402.55 verified reload persistence for appearance and both language defaults, the Collection Studio controls, sample profile and password interactions, and layout at 320 px. The Go API and M0 acceptance gates are unchanged.
+
+Collection Studio expression inputs use weight 500, with placeholders at 400. Edge 159.0.4402.55 verified the prototype and an isolated React stylesheet fixture at 320 and 1280 px with English, Japanese and Vietnamese samples.
 
 ## React profile, preferences and Collection Studio
 

@@ -11,15 +11,16 @@ import (
 	"pvo.local/backend/internal/operations"
 )
 
-var ErrIncompleteHistory = errors.New("form history is incomplete or inconsistent")
+var ErrIncompleteHistory = errors.New("revision history is incomplete or inconsistent")
 
-// FormHead is the persisted predecessor. Only complete, retained v1 form
-// snapshots are supported by this ordinary-edit recorder. Redaction, restoration
-// and merge need their own validated use cases.
-type FormHead struct {
+// RevisionHead is the stored current revision and its retained components.
+type RevisionHead struct {
 	ID, Retention string
 	Components    []Component
 }
+
+// FormHead is the persisted predecessor used by the ordinary form recorder.
+type FormHead = RevisionHead
 
 // FormHistoryStore is bound to the same authorized, serialized mutation
 // transaction as the live form edit. Append must not commit independently.
@@ -75,6 +76,23 @@ func exactPayload(raw json.RawMessage, expected any) bool {
 	}
 	var actual, want any
 	return json.Unmarshal(raw, &actual) == nil && json.Unmarshal(b, &want) == nil && reflect.DeepEqual(actual, want)
+}
+
+// ValidateFormHead checks that a complete historical head represents the live
+// form immediately before an ordinary edit, including its recorded origins.
+func ValidateFormHead(live Form, head *FormHead) error {
+	recorded, err := decodeFormHead(live.ID, head)
+	if err != nil {
+		return err
+	}
+	equal, err := EqualForm(live, recorded)
+	if err != nil {
+		return err
+	}
+	if !equal {
+		return ErrIncompleteHistory
+	}
+	return nil
 }
 
 // RecordForm reads the actual new state and previous revision inside the existing

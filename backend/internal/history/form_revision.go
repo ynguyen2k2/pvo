@@ -7,16 +7,18 @@ import (
 	"pvo.local/backend/internal/operations"
 )
 
-var ErrInvalidRevision = errors.New("invalid form revision plan")
+var ErrInvalidRevision = errors.New("invalid revision plan")
 
-// FormRevision is a candidate append plan for form snapshots only. The caller
-// must load the actual predecessor and verify live content and lineage in the
-// same authorized transaction. It must not use this for partial/redacted heads.
-type FormRevision struct {
+// Revision is an append plan for a retained typed snapshot. The caller
+// must validate the predecessor and live content within the mutation transaction.
+type Revision struct {
 	ID, SubjectID, PredecessorID, ChangeSetID string
 	RecordedAt                                time.Time
 	Components                                []Component
 }
+
+// FormRevision is the append plan produced by the form recorder.
+type FormRevision = Revision
 
 // PlanFormRevision returns nil for unchanged data (including origins). A nil
 // before denotes first creation and must correspond to no existing head.

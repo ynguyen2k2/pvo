@@ -66,9 +66,13 @@ func (r MutationRunner) EditAlternateForm(ctx context.Context, verifierKey []byt
 		},
 		Apply: func(ctx context.Context, tx operations.Tx, now time.Time) (operations.Outcome, error) {
 			db := tx.(MutationTx).tx
+			store := formHistoryStore{db}
 			var err error
 			after, err = forms.EditDirectForm(before.form, text, before.siblings)
 			if err != nil {
+				return operations.Outcome{}, err
+			}
+			if err := validateAlternateFormHead(ctx, store, before); err != nil {
 				return operations.Outcome{}, err
 			}
 			op, err := uuid.NewRandom()
@@ -93,12 +97,22 @@ func (r MutationRunner) EditAlternateForm(ctx context.Context, verifierKey []byt
 				return operations.Outcome{}, err
 			}
 			finalHead = revision.String()
+			plan, err := history.PlanFormRevision(&before.form, after, before.formHead, revision.String(), change.String(), now)
+			if err != nil {
+				return operations.Outcome{}, err
+			}
+			if plan == nil {
+				return operations.Outcome{}, history.ErrIncompleteHistory
+			}
+			if _, err := db.Exec(ctx, `UPDATE pvo.form SET text = $2 WHERE id = $1`, after.ID, after.Text); err != nil {
+				return operations.Outcome{}, err
+			}
+			if err := store.AppendFormRevision(ctx, request.Kind, *plan); err != nil {
+				return operations.Outcome{}, err
+			}
 			out.ChangeSetID = change.String()
 			out.UpdatedIDs = []string{after.ID}
 			out.AffectedHeads = []operations.Head{{SubjectID: after.ID, RevisionID: finalHead}}
-			if err := persistFormEdit(ctx, db, now, request.Kind, after, before.formHead, out.ChangeSetID, finalHead); err != nil {
-				return operations.Outcome{}, err
-			}
 			return out, nil
 		},
 		ValidateFinal: func(ctx context.Context, tx operations.Tx) error {
@@ -113,7 +127,7 @@ func (r MutationRunner) EditAlternateForm(ctx context.Context, verifierKey []byt
 			if !equal || final.formHead != finalHead || final.itemHead != before.itemHead {
 				return operations.ErrConflict
 			}
-			return nil
+			return validateAlternateFormHead(ctx, formHistoryStore{tx.(MutationTx).tx}, final)
 		},
 	})
 }
@@ -142,10 +156,8 @@ func readAlternateForm(ctx context.Context, tx pgx.Tx, id string) (alternateForm
 		JOIN pvo.identity fi ON fi.id = f.id
 		JOIN pvo.identity ki ON ki.id = k.id
 		JOIN pvo.revision_head fh ON fh.subject_id = f.id
-		JOIN pvo.revision fr ON fr.id = fh.revision_id AND fr.subject_id = f.id
 		JOIN pvo.revision_head ih ON ih.subject_id = k.id
 		WHERE f.id = $1 AND f.id <> k.canonical_form_id AND n.own_state = 'active'
-		  AND fr.retention IN ('complete', 'marker')
 		  AND fi.kind = 'form' AND fi.disposition = 'live'
 		  AND ki.kind = 'item' AND ki.disposition = 'live'`, id).
 		Scan(&state.form.ItemID, &state.form.Text, &state.formHead, &state.itemHead,
@@ -162,45 +174,13 @@ func readAlternateForm(ctx context.Context, tx pgx.Tx, id string) (alternateForm
 	return state, nil
 }
 
-func persistFormEdit(ctx context.Context, tx pgx.Tx, now time.Time, kind string, form history.Form, previous, change, revision string) error {
-	components, err := history.FormComponents(form)
+func validateAlternateFormHead(ctx context.Context, store formHistoryStore, state alternateFormState) error {
+	head, err := store.LoadFormHead(ctx, state.form.ID)
 	if err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, `
-		INSERT INTO pvo.change_set (id, operation_kind, committed_at) VALUES ($1, $2, $3)`, change, kind, now); err != nil {
-		return err
-	}
-	if _, err := tx.Exec(ctx, `
-		INSERT INTO pvo.revision (id, subject_id, predecessor_id, change_set_id, recorded_at, retention)
-		VALUES ($1, $2, $3, $4, $5, 'complete')`, revision, form.ID, previous, change, now); err != nil {
-		return err
-	}
-	for _, component := range components {
-		if _, err := tx.Exec(ctx, `
-			INSERT INTO pvo.revision_component (revision_id, component_key, component_kind, component_state, retained_value)
-			VALUES ($1, $2, $3, 'retained', $4)`, revision, component.Key, component.Kind, component.Value); err != nil {
-			return err
-		}
-		for _, origin := range component.Origins {
-			if _, err := tx.Exec(ctx, `
-				INSERT INTO pvo.revision_component_origin (revision_id, component_key, origin_id)
-				VALUES ($1, $2, $3)`, revision, component.Key, origin); err != nil {
-				return err
-			}
-		}
-	}
-	if _, err := tx.Exec(ctx, `UPDATE pvo.form SET text = $2 WHERE id = $1`, form.ID, form.Text); err != nil {
-		return err
-	}
-	tag, err := tx.Exec(ctx, `
-		UPDATE pvo.revision_head SET revision_id = $3 WHERE subject_id = $1 AND revision_id = $2`,
-		form.ID, previous, revision)
-	if err != nil {
-		return err
-	}
-	if tag.RowsAffected() != 1 {
+	if head == nil || head.ID != state.formHead {
 		return operations.ErrConflict
 	}
-	return nil
+	return history.ValidateFormHead(state.form, head)
 }

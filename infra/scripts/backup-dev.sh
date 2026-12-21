@@ -17,11 +17,22 @@ mkdir -p "$PVO_BACKUP_DIR"
 name="pvo-$(date -u +%Y%m%dT%H%M%SZ)-$$.dump.age"
 file="$PVO_BACKUP_DIR/$name"
 tmp=$(mktemp "$PVO_BACKUP_DIR/.pvo-backup.XXXXXXXX")
-trap 'rm -f "$tmp"' EXIT
+checksum_tmp=
+trap 'rm -f -- "$tmp"; if [[ -n "$checksum_tmp" ]]; then rm -f -- "$checksum_tmp"; fi' EXIT
 # Supply authentication separately through libpq, for example with PGPASSFILE.
 pg_dump --dbname="$PVO_BACKUP_DATABASE_URL" --format=custom --no-password | age -r "$PVO_AGE_RECIPIENT" > "$tmp"
 test -s "$tmp"
-# Never overwrite a prior backup.
-ln "$tmp" "$file"
-(cd "$PVO_BACKUP_DIR" && sha256sum -- "$name") > "$file.sha256"
+
+# Prepare the checksum before publishing the archive. A backup is complete when both files exist.
+checksum_tmp=$(mktemp "$PVO_BACKUP_DIR/.pvo-checksum.XXXXXXXX")
+checksum=$(sha256sum < "$tmp")
+printf '%s  %s\n' "${checksum%% *}" "$name" > "$checksum_tmp"
+
+# Neither link overwrites an existing file. Remove our archive if the sidecar cannot be published.
+ln -T -- "$tmp" "$file"
+if ! ln -T -- "$checksum_tmp" "$file.sha256"; then
+    rm -f -- "$file"
+    printf 'Backup checksum could not be published.\n' >&2
+    exit 1
+fi
 printf 'Encrypted backup created; restoration and independent storage not verified.\n'

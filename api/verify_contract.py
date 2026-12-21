@@ -53,6 +53,23 @@ for n,s in S.items():Draft7Validator.check_schema(translate(s))
 root={'components':{'schemas':translate(S)}}
 uid='123e4567-e89b-42d3-a456-426614174000'; uid2='123e4567-e89b-42d3-a456-426614174001'; key='20261215T080000Z_'+'a'*32
 fixtures=[('Login',{'username':'owner','password':'example-not-real'},True),('Login',{'username':'owner'},False),('Login',{'username':'owner','password':'x','admin':True},False),('CaptureDraft',{'languageId':uid,'originalText':'take off'},True),('CaptureDraft',{'languageId':'not-uuid','originalText':'x'},False),('CaptureDraft',{'languageId':uid,'originalText':''},False),('AssignmentInput',{'state':'explicit','valueIds':[uid]},True),('AssignmentInput',{'state':'other','valueIds':[]},False),('SearchRequest',{'mode':'all','query':'take','limit':25,'filters':[{'dimensionId':uid,'valueIds':[uid2],'includeUnspecified':False}]},True),('SearchRequest',{'mode':'all','limit':101},False),('PlanCommit',{'planId':uid,'planToken':'opaque-example','confirmed':True,'choices':[]},True),('PlanCommit',{'planId':uid,'planToken':'opaque-example','confirmed':False,'choices':[]},False),('PlanCommit',{'planId':uid,'confirmed':True,'choices':[]},False),('MeaningPatch',{'expectedHeads':[{'subjectId':uid,'revisionId':uid2}],'pos':None},True),('RelationshipCreate',{'typeId':uid,'sourceId':uid,'targetId':uid2,'expectedHeads':[]},True),('IdempotencyKey',key,True),('IdempotencyKey','arbitrary-key',False),('Error',{'code':'STALE_PLAN','message':'Preview expired or changed','requestId':'req-example','retryable':False},True),('Error',{'code':'SQL_FAILURE','message':'x','requestId':'r','retryable':False},False),('ExportRequest',{'format':'native_json','scope':'complete','dependencyPolicy':'include','includeHistory':True},True)]
+# Collection Studio can carry a root item reference in a preview using existing
+# schema fields. The server must still enforce the preview-to-commit invariant.
+capture_plan = {
+    'id': uid, 'kind': 'capture', 'expiresAt': '2026-12-19T10:00:00Z',
+    'expectedHeads': [], 'conflicts': [], 'readyToCommit': True,
+    'warnings': [], 'planToken': 'opaque-example', 'targetId': uid2,
+    'effects': [{'action': 'create', 'localKey': 'item', 'subjectId': uid2,
+                 'description': 'Proposed item'}],
+}
+fixtures.extend([
+    ('Plan', capture_plan, True),
+    ('Plan', dict(capture_plan, targetId='not-a-uuid'), False),
+    ('Plan', dict(capture_plan, effects=[
+        {'action': 'reuse', 'localKey': 'item', 'subjectId': uid2,
+         'description': 'Reuse selected item'}
+    ]), True),
+])
 for name,payload,valid in fixtures:
  v=Draft7Validator(dict(root,**{'$ref':'#/components/schemas/'+name}),format_checker=FormatChecker())
  assert v.is_valid(payload)==valid,(name,payload,list(v.iter_errors(payload)))

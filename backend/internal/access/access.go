@@ -26,7 +26,8 @@ type Record struct {
 type Store interface {
 	Account(context.Context, string) (Account, error)
 	Create(context.Context, Record) error
-	Touch(context.Context, [32]byte, time.Time) (Record, error)
+	ReadSession(context.Context, [32]byte, [32]byte, time.Time) (Record, error)
+	TouchSession(context.Context, [32]byte, [32]byte, time.Time) (Record, error)
 	Revoke(context.Context, [32]byte, time.Time) error
 }
 type Session struct {
@@ -100,20 +101,34 @@ func (s Service) Login(ctx context.Context, user, password string) (Session, str
 	return s.view(r, token), token, nil
 }
 func (s Service) Current(ctx context.Context, token string) (Session, error) {
-	hash, e := TokenHash(token)
-	if e != nil {
-		return Session{}, e
+	return s.checkSession(ctx, token, true)
+}
+
+// Inspect authenticates a session without treating the request as activity.
+func (s Service) Inspect(ctx context.Context, token string) (Session, error) {
+	return s.checkSession(ctx, token, false)
+}
+
+func (s Service) checkSession(ctx context.Context, token string, refresh bool) (Session, error) {
+	hash, err := TokenHash(token)
+	if err != nil {
+		return Session{}, err
 	}
-	r, e := s.Store.Touch(ctx, hash, s.now())
-	if e != nil {
-		return Session{}, e
+	verifier := sha256.Sum256([]byte(s.csrf(token)))
+	check := s.Store.ReadSession
+	if refresh {
+		check = s.Store.TouchSession
 	}
-	actual := sha256.Sum256([]byte(s.csrf(token)))
-	if !hmac.Equal(actual[:], r.CSRFHash[:]) {
+	record, err := check(ctx, hash, verifier, s.now())
+	if err != nil {
+		return Session{}, err
+	}
+	if !hmac.Equal(verifier[:], record.CSRFHash[:]) {
 		return Session{}, ErrDenied
 	}
-	return s.view(r, token), nil
+	return s.view(record, token), nil
 }
+
 func (s Service) Logout(ctx context.Context, token string) error {
 	hash, e := TokenHash(token)
 	if e != nil {

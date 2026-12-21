@@ -2,41 +2,49 @@ package persistence
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"pvo.local/backend/internal/forms"
+	"pvo.local/backend/internal/generated/api"
 	"pvo.local/backend/internal/history"
 	"pvo.local/backend/internal/normalization"
 	"pvo.local/backend/internal/operations"
 )
 
 func checkAlternateFormEdit(t *testing.T, ctx context.Context, pool *pgxpool.Pool, runner MutationRunner,
-	verifierKey []byte, now time.Time, session [32]byte) {
+	verifierKey []byte, now time.Time, session [32]byte, httpReceipts receiptHTTP) {
 	t.Helper()
 	const (
-		item      = "20000000-0000-4000-8000-000000000001"
-		itemHead  = "20000000-0000-4000-8000-000000000101"
-		form      = "20000000-0000-4000-8000-000000000014"
-		firstHead = "20000000-0000-4000-8000-000000000114"
-		copied    = "20000000-0000-4000-8000-000000000006"
+		item             = "20000000-0000-4000-8000-000000000001"
+		itemHead         = "20000000-0000-4000-8000-000000000101"
+		form             = "20000000-0000-4000-8000-000000000014"
+		firstHead        = "20000000-0000-4000-8000-000000000114"
+		initialChangeSet = "20000000-0000-4000-8000-000000000150"
+		copied           = "20000000-0000-4000-8000-000000000006"
 	)
-	if _, err := pool.Exec(ctx, `
+	if err := Write(ctx, pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `
 		INSERT INTO pvo.identity VALUES ('20000000-0000-4000-8000-000000000014', 'form', 'live');
 		INSERT INTO pvo.form VALUES ('20000000-0000-4000-8000-000000000014', '20000000-0000-4000-8000-000000000001', 'Synthetic alternate');
-		INSERT INTO pvo.revision (id, subject_id, change_set_id, recorded_at, retention)
-		VALUES ('20000000-0000-4000-8000-000000000114', '20000000-0000-4000-8000-000000000014',
-		        '20000000-0000-4000-8000-000000000050', '2026-01-01 00:00:00+00', 'marker');
-		INSERT INTO pvo.revision_head VALUES ('20000000-0000-4000-8000-000000000014', '20000000-0000-4000-8000-000000000114');
 		INSERT INTO pvo.live_content_origin VALUES
 		  ('20000000-0000-4000-8000-000000000014', 'owner', '20000000-0000-4000-8000-000000000001'),
 		  ('20000000-0000-4000-8000-000000000014', 'text', '20000000-0000-4000-8000-000000000001'),
 		  ('20000000-0000-4000-8000-000000000014', 'text', '20000000-0000-4000-8000-000000000014');`); err != nil {
+			return err
+		}
+		_, err := (MutationTx{tx}).RecordFormHistory(ctx, form, "", firstHead, initialChangeSet,
+			"fixture_form_initial", time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
+		return err
+	}); err != nil {
 		t.Fatal(err)
 	}
 	t.Run("replacement_preview", func(t *testing.T) {
@@ -70,7 +78,21 @@ func checkAlternateFormEdit(t *testing.T, ctx context.Context, pool *pgxpool.Poo
 	if _, err := pool.Exec(ctx, "DELETE FROM pvo.live_content_origin WHERE container_id = $1 AND origin_id = $2", form, copied); err != nil {
 		t.Fatal(err)
 	}
+	setPredecessorText := func(value string) {
+		if _, err := pool.Exec(ctx, `
+			UPDATE pvo.revision_component SET retained_value = jsonb_build_object('version', 1, 'text', $2::text)
+			WHERE revision_id = $1 AND component_key = 'text'`, firstHead, value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setPredecessorText("Synthetic stale history.")
+	mismatched := edit(18, firstHead, "Synthetic edit over inconsistent history.")
+	checkError(mismatched, history.ErrIncompleteHistory)
+	checkError(edit(19, firstHead, "Synthetic alternate"), history.ErrIncompleteHistory)
+	setPredecessorText("Synthetic alternate")
+	httpReceipts.check(t, mismatched.Key, "")
 	checkFormEditCounts(t, ctx, pool, form, 1, 0, 0)
+	t.Log("Rejected a typed predecessor that disagreed with live text, including a no-change request.")
 	t.Log("Rejected blank text, a normalized sibling duplicate, a stale head, a canonical form edit and copied lineage before persistence.")
 
 	const normalized = "Synthetic café\nXin chào."
@@ -80,6 +102,16 @@ func checkAlternateFormEdit(t *testing.T, ctx context.Context, pool *pgxpool.Poo
 		t.Fatalf("form edit outcome = %+v, %v", out, err)
 	}
 	revision := out.AffectedHeads[0].RevisionID
+	response, raw := httpReceipts.call(t, http.MethodGet, "/receipts/"+input.Key, receiptTestOrigin, "")
+	var receipt api.Receipt
+	if err := json.Unmarshal(raw, &receipt); err != nil || response.StatusCode != http.StatusOK ||
+		receipt.Key != input.Key || receipt.State != api.Committed || receipt.OperationId == nil ||
+		receipt.OperationId.String() != out.OperationID || receipt.Outcome == nil ||
+		receipt.Outcome.ChangeSetId == nil || receipt.Outcome.ChangeSetId.String() != out.ChangeSetID ||
+		len(receipt.Outcome.AffectedHeads) != 1 || receipt.Outcome.AffectedHeads[0].SubjectId.String() != form ||
+		receipt.Outcome.AffectedHeads[0].RevisionId.String() != revision {
+		t.Fatalf("HTTPS receipt did not identify the committed form revision: status %d, error %v", response.StatusCode, err)
+	}
 	var persisted bool
 	if err := pool.QueryRow(ctx, `
 		SELECT f.text = $3 AND r.predecessor_id = $4 AND r.retention = 'complete'
@@ -109,6 +141,29 @@ func checkAlternateFormEdit(t *testing.T, ctx context.Context, pool *pgxpool.Poo
 		t.Fatalf("same key replay = %+v, %v", replayed, err)
 	}
 	checkFormEditCounts(t, ctx, pool, form, 2, 1, 1)
+
+	// Simulate a written successor whose typed text diverges before final validation.
+	if _, err := pool.Exec(ctx, `
+		CREATE FUNCTION pvo.fixture_diverge_form_revision() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN
+		    NEW.retained_value := jsonb_build_object('version', 1, 'text', 'Synthetic divergent successor.');
+		    RETURN NEW;
+		END $$;
+		CREATE TRIGGER fixture_diverge_form_revision BEFORE INSERT ON pvo.revision_component
+		    FOR EACH ROW WHEN (NEW.component_kind = 'form.text.v1')
+		    EXECUTE FUNCTION pvo.fixture_diverge_form_revision();`); err != nil {
+		t.Fatal(err)
+	}
+	divergent := edit(20, revision, "Synthetic input before typed revision divergence.")
+	checkError(divergent, history.ErrIncompleteHistory)
+	if _, err := pool.Exec(ctx, `
+		DROP TRIGGER fixture_diverge_form_revision ON pvo.revision_component;
+		DROP FUNCTION pvo.fixture_diverge_form_revision();`); err != nil {
+		t.Fatal(err)
+	}
+	httpReceipts.check(t, divergent.Key, "")
+	checkFormEditCounts(t, ctx, pool, form, 2, 1, 1)
+	t.Log("A divergent successor failed final validation and rolled back without a visible receipt.")
 
 	// Force the next receipt insert to fail after the form and its revision have
 	// been written. This index exists only inside the disposable test database.
