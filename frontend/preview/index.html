@@ -92,7 +92,8 @@ button:focus-visible,select:focus-visible,summary:focus-visible{outline:2px soli
 
 /* Collection row and profile refinements use the existing prototype tokens. */
 .collection-draft-row.captureline{grid-template-columns:44px minmax(0,1fr) repeat(3,44px)}
-.collection-draft-row.captureline>textarea{min-height:44px;padding:9px 10px;line-height:24px;text-align:left;field-sizing:content;max-height:12rem}
+.collection-draft-row.captureline>textarea{min-height:44px;padding:9px 10px;line-height:24px;font-weight:500;text-align:left;field-sizing:content;max-height:12rem}
+.collection-draft-row.captureline>textarea::placeholder{font-weight:400}
 .collection-draft-row.captureline>.draft-clear{grid-column:4;grid-row:1}
 .collection-draft-row.captureline>.draft-remove{grid-column:5;grid-row:1}
 .collection-draft-row .row-language-menu>div{z-index:3}

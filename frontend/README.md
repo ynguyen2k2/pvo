@@ -12,7 +12,7 @@ GitHub Pages renders the HTML prototype directly at the site root using the sour
 
 ## Frontend structure
 
-The app shell and browser routes are in `src/app`. Feature folders contain the screens and their typed API operations. `src/api/generated.ts` is generated from the same OpenAPI file as the Go interfaces. TanStack Query gives each authenticated workspace an in-memory cache which is cancelled and cleared on session loss or sign-out. Library and Inbox share search behavior and keep their search text in memory while opening an expression and returning to the list.
+The app shell and browser routes are in `src/app`. Feature folders inject typed endpoints into one RTK Query API that uses the shared Axios client. `src/api/generated.ts` is generated from the same OpenAPI file as the Go interfaces. Each authenticated workspace has its own Redux store. Session loss and sign-out cancel its active requests and clear its query cache. Login sends credentials directly through Axios. Library and Inbox share search behavior and keep search text in memory when opening an expression and returning to the list.
 
 The browser routes are `/login`, `/library`, `/inbox`, `/items/:id`, and `/operations`. A production static host needs to serve the app entry point for these UI paths while routing `/api` to Go. Search terms, capture drafts and receipt keys stay out of URLs.
 

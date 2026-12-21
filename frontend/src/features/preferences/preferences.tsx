@@ -1,54 +1,31 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { useEffect } from 'react';
+import { useAppDispatch, useAppSelector, useAppStore } from '../../app/store';
+import { storageKey, updatePreferences } from './preferences-state';
 
-export const themes = ['light', 'dark', 'system'] as const;
-export type Theme = typeof themes[number];
-type Preferences = { theme: Theme; captureLanguage: string };
+export { themes, type Theme } from './preferences-state';
 
-const storageKey = 'pvo.workspace-preferences.v1';
-const defaults: Preferences = { theme: 'light', captureLanguage: 'en' };
-const isTheme = (value: unknown): value is Theme => themes.some(theme => theme === value);
-
-export function loadPreferences(): Preferences {
-  try {
-    const saved = JSON.parse(localStorage.getItem(storageKey) ?? 'null');
-    return {
-      theme: isTheme(saved?.theme) ? saved.theme : defaults.theme,
-      captureLanguage: typeof saved?.captureLanguage === 'string' && /^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/i.test(saved.captureLanguage)
-        ? saved.captureLanguage : defaults.captureLanguage,
-    };
-  } catch {
-    return defaults;
-  }
+export function WorkspaceTheme() {
+  const theme = useAppSelector(state => state.preferences.theme);
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+  }, [theme]);
+  return null;
 }
 
-const PreferenceContext = createContext<{
-  preferences: Preferences;
-  update: (change: Partial<Preferences>) => boolean;
-} | null>(null);
+export function usePreferences() {
+  const store = useAppStore();
+  const dispatch = useAppDispatch();
+  const preferences = useAppSelector(state => state.preferences);
 
-export function PreferencesProvider({ children }: { children: ReactNode }) {
-  const [preferences, setPreferences] = useState(loadPreferences);
-
-  useEffect(() => {
-    document.documentElement.dataset.theme = preferences.theme;
-  }, [preferences.theme]);
-
-  function update(change: Partial<Preferences>) {
-    const next = { ...preferences, ...change };
-    setPreferences(next);
+  function update(change: Parameters<typeof updatePreferences>[0]) {
+    dispatch(updatePreferences(change));
     try {
-      localStorage.setItem(storageKey, JSON.stringify(next));
+      localStorage.setItem(storageKey, JSON.stringify(store.getState().preferences));
       return true;
     } catch {
       return false;
     }
   }
 
-  return <PreferenceContext.Provider value={{ preferences, update }}>{children}</PreferenceContext.Provider>;
-}
-
-export function usePreferences() {
-  const context = useContext(PreferenceContext);
-  if (!context) throw new Error('Workspace preferences are unavailable.');
-  return context;
+  return { preferences, update };
 }

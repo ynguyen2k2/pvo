@@ -1,22 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
-import { getCatalog } from './api';
-import { useApiQuery } from '../../api/query';
+import { useGetCatalogQuery } from './api';
+import { useApiResource } from '../../api/query';
 import { pagesPreview } from '../../app/runtime';
 import { sampleCatalog, sampleDuplicate } from '../../preview/sample-data';
-import { useWorkspaceSession } from '../auth/workspace-session';
 import { usePreferences } from '../preferences/preferences';
 
 export function CaptureDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { onUnauthorized } = useWorkspaceSession();
   const { preferences, update } = usePreferences();
   const dialog = useRef<HTMLDialogElement>(null);
   const [mode, setMode] = useState<'single' | 'batch'>('single');
   const [single, setSingle] = useState('');
   const [batch, setBatch] = useState('');
   const [reviewed, setReviewed] = useState(false);
-  const { resource, retry } = useApiQuery({
-    key: ['catalog'], load: getCatalog, enabled: open && !pagesPreview, onUnauthorized,
-  });
+  const { resource, retry } = useApiResource(useGetCatalogQuery(undefined, { skip: pagesPreview || !open }));
 
   useEffect(() => {
     if (open && dialog.current && !dialog.current.open) {

@@ -107,6 +107,10 @@ This snapshot work preceded the stored head comparison and atomic revision appen
 - Go 1.27.5 on Windows amd64 passed the focused tests and `go test -race -count=1 ./...`. The disposable PostgreSQL 18.7 runner with Goose 3.24.1 and `-MutationIntegration` separately passed migrations, role checks, transaction rollback and contention, and real HTTPS receipt reconciliation before and after an interrupted commit.
 - All five M0 acceptance groups remain open. The next M0 task is to review the proposed production grants and operational DDL against the disposable fixture results.
 
+## Frontend build verification before integration push
+
+- Synchronized the frontend manifest and lockfile with the existing Redux Toolkit, React Redux, Axios and Zod code. Preserved the response type of each query through the resource hook. A clean npm install, OpenAPI type generation and the React production build passed on Node 24.24.0. The production dependency audit reported zero vulnerabilities. Browser verification of the updated frontend remains open.
+
 ## React library migration — 2026-12-18
 
 - Working-tree source switches the live React app from TanStack Query and Fetch to injected RTK Query endpoints over one Axios client. The catalog serves Quick Capture, Collection Studio, Vocabulary and Settings. Library and Inbox share search, and item detail, receipt lookup, session lookup and logout have typed endpoints. Login calls the shared client directly so the password stays outside Redux actions. Capture preview and commit remain phase-gated.

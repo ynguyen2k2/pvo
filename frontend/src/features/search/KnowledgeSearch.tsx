@@ -1,16 +1,14 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
-import { useWorkspaceSession } from '../auth/workspace-session';
-import { useApiQuery } from '../../api/query';
+import { useApiResource } from '../../api/query';
 import { pagesPreview } from '../../app/runtime';
 import { sampleCatalog, sampleSearch } from '../../preview/sample-data';
-import { getCatalog } from '../capture/api';
-import { searchKnowledge, type SearchRequest } from './api';
+import { useGetCatalogQuery } from '../capture/api';
+import { useSearchKnowledgeQuery, type SearchRequest } from './api';
 import { useSearchViews, type SearchKind } from './SearchLayout';
 
 export function KnowledgeSearch({ kind }: { kind: SearchKind }) {
   const { views, update } = useSearchViews();
-  const { csrf, onUnauthorized } = useWorkspaceSession();
   const { draft, modeDraft, languageDraft, request, cursorHistory, focusItem } = views[kind];
   const inbox = kind === 'inbox';
   const title = inbox ? 'Inbox' : 'Library';
@@ -26,12 +24,8 @@ export function KnowledgeSearch({ kind }: { kind: SearchKind }) {
     limit: 25,
     enrichmentFilter: inbox ? 'without_meaning' : 'any',
   };
-  const { resource: server, retry } = useApiQuery({
-    key: ['search', query],
-    load: signal => searchKnowledge(query, csrf, signal),
-    onUnauthorized,
-  });
-  const { resource: catalog } = useApiQuery({ key: ['catalog'], load: getCatalog, onUnauthorized });
+  const { resource: server, retry } = useApiResource(useSearchKnowledgeQuery(query, { skip: pagesPreview }));
+  const { resource: catalog } = useApiResource(useGetCatalogQuery(undefined, { skip: pagesPreview }));
   const languages = pagesPreview ? sampleCatalog.languages : catalog.status === 'ready' ? catalog.data.languages : [];
   const resource = pagesPreview ? { status: 'ready' as const, data: sampleSearch(query) } : server;
 

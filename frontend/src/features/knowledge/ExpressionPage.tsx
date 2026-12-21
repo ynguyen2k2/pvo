@@ -1,12 +1,11 @@
 import { useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
-import { useWorkspaceSession } from '../auth/workspace-session';
 import { itemIdPattern } from '../../app/routes';
-import { useApiQuery } from '../../api/query';
+import { useApiResource } from '../../api/query';
 import { pagesPreview } from '../../app/runtime';
 import { sampleCatalog, sampleItem } from '../../preview/sample-data';
-import { getCatalog } from '../capture/api';
-import { getItem } from './api';
+import { useGetCatalogQuery } from '../capture/api';
+import { useGetItemQuery } from './api';
 import type { components } from '../../api/generated';
 
 type Detail = components['schemas']['ItemDetail'];
@@ -15,21 +14,13 @@ type Catalog = components['schemas']['Catalog'];
 export function ExpressionPage() {
   const { id = '' } = useParams();
   const location = useLocation();
-  const { onUnauthorized } = useWorkspaceSession();
   const valid = itemIdPattern.test(id);
-  const { resource: server, retry } = useApiQuery({
-    key: ['item', id],
-    load: signal => getItem(id, signal),
-    enabled: valid,
-    onUnauthorized,
-  });
+  const { resource: server, retry } = useApiResource(useGetItemQuery(id, { skip: pagesPreview || !valid }));
   const demo = pagesPreview && valid ? sampleItem(id) : undefined;
   const resource = pagesPreview
     ? demo ? { status: 'ready' as const, data: demo } : { status: 'missing' as const }
     : server;
-  const { resource: catalog } = useApiQuery({
-    key: ['catalog'], load: getCatalog, enabled: resource.status === 'ready', onUnauthorized,
-  });
+  const { resource: catalog } = useApiResource(useGetCatalogQuery(undefined, { skip: pagesPreview || resource.status !== 'ready' }));
   const metadata = pagesPreview ? sampleCatalog : catalog.status === 'ready' ? catalog.data : undefined;
   const returnTo = location.state?.returnTo === '/inbox' ? '/inbox' : '/library';
 

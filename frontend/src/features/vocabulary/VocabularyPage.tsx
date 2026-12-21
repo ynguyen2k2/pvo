@@ -1,25 +1,18 @@
 import { useState } from 'react';
 import { pagesPreview } from '../../app/runtime';
-import { useApiQuery } from '../../api/query';
+import { useApiResource } from '../../api/query';
 import { sampleCatalog } from '../../preview/sample-data';
-import { useWorkspaceSession } from '../auth/workspace-session';
-import { getCatalog } from '../capture/api';
+import { useGetCatalogQuery } from '../capture/api';
 
 export function VocabularyPage() {
-  const { onUnauthorized } = useWorkspaceSession();
   const [dimensionId, setDimensionId] = useState('');
   const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
   const cursor = cursors.at(-1);
-  const { resource: catalog, retry: retryCatalog } = useApiQuery({
-    key: ['catalog'], load: getCatalog, onUnauthorized,
-  });
+  const { resource: catalog, retry: retryCatalog } = useApiResource(useGetCatalogQuery(undefined, { skip: pagesPreview }));
   const filtered = Boolean(dimensionId || cursor);
-  const { resource: valuesPage, retry: retryValues } = useApiQuery({
-    key: ['catalog', 'vocabulary', dimensionId, cursor],
-    load: signal => getCatalog(signal, { dimensionId: dimensionId || undefined, cursor }),
-    enabled: filtered,
-    onUnauthorized,
-  });
+  const { resource: valuesPage, retry: retryValues } = useApiResource(useGetCatalogQuery(
+    { dimensionId: dimensionId || undefined, cursor }, { skip: pagesPreview || !filtered },
+  ));
   const metadata = pagesPreview ? sampleCatalog : catalog.status === 'ready' ? catalog.data : undefined;
   const resource = pagesPreview ? { status: 'ready' as const, data: sampleCatalog } : filtered ? valuesPage : catalog;
   const retry = filtered ? retryValues : retryCatalog;

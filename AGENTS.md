@@ -26,3 +26,10 @@ Work in this repository in place; do not create a new versioned source directory
 - Use the Impeccable workflow in `docs/ux/Impeccable_Workflow.md`; do not mistake the standalone prototype for the live React UI.
 - Run relevant checks and update implementation status for every change. State precisely which compiler, dependencies, test doubles and databases were used. Offline tests are not full-stack acceptance evidence.
 - Do not put credentials, backups, real linguistic data or private configuration in Git. No remote push or paid infrastructure without explicit request.
+
+## Frontend library policy
+
+- Use React, TypeScript, Vite, React Router, native CSS and SVG. Use Redux Toolkit and React Redux for shared client state, and React state for screen-local drafts.
+- Use feature endpoints injected into one RTK Query API, the shared Axios client and types generated from OpenAPI v1.1. Keep API data in the query cache, preserve CSRF and cancellation, and avoid automatic mutation retries.
+- Validate user input and selected response boundaries with Zod. Go remains authoritative. Keep passwords out of Redux actions and credentials, session tokens, drafts and private knowledge out of browser storage. Dispose of the workspace store on session changes.
+- Keep package.json and package-lock.json synchronized. Verify dependency compatibility and run a clean install, generation, build and audit before marking a migration complete.

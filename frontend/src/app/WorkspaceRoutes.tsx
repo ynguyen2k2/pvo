@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useLayoutEffect, type ComponentProps } from 'react';
+import { setupListeners } from '@reduxjs/toolkit/query';
+import { Provider } from 'react-redux';
 import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { ExpressionPage } from '../features/knowledge/ExpressionPage';
 import { ReceiptLookup } from '../features/operations/ReceiptLookup';
@@ -12,34 +13,28 @@ import { SettingsPage } from '../features/preferences/SettingsPage';
 import { WorkspaceLayout } from './WorkspaceLayout';
 import { WorkspaceSessionContext } from '../features/auth/workspace-session';
 import { workspacePath } from './routes';
-import type { ComponentProps } from 'react';
-import type { Session } from '../features/auth/api';
+import { WorkspaceTheme } from '../features/preferences/preferences';
+import { clearWorkspace, type AppStore } from './store';
 
 const ignoreUnauthorized = () => {};
 
-export function WorkspaceRoutes({ session, onUnauthorized = ignoreUnauthorized, ...layout }: ComponentProps<typeof WorkspaceLayout> & {
-  session?: Session;
+export function WorkspaceRoutes({ store, onUnauthorized = ignoreUnauthorized, ...layout }: ComponentProps<typeof WorkspaceLayout> & {
+  store: AppStore;
   onUnauthorized?: () => void;
 }) {
-  const [client] = useState(() => new QueryClient({
-    defaultOptions: {
-      queries: { retry: false, gcTime: 60_000 },
-      mutations: { retry: false },
-    },
-  }));
   const location = useLocation();
-
-  useEffect(() => () => {
-    void client.cancelQueries();
-    client.clear();
-  }, [client]);
-
-  const csrf = session?.csrfToken ?? '';
-  const context = useMemo(() => ({ csrf, onUnauthorized }), [csrf, onUnauthorized]);
+  useLayoutEffect(() => {
+    const stopListening = setupListeners(store.dispatch);
+    return () => {
+      stopListening();
+      clearWorkspace(store);
+    };
+  }, [store]);
 
   return (
-    <QueryClientProvider client={client}>
-      <WorkspaceSessionContext.Provider value={context}>
+    <Provider store={store}>
+      <WorkspaceTheme />
+      <WorkspaceSessionContext.Provider value={onUnauthorized}>
         <Routes>
           <Route element={<WorkspaceLayout {...layout} />}>
             <Route element={<SearchLayout />}>
@@ -59,6 +54,6 @@ export function WorkspaceRoutes({ session, onUnauthorized = ignoreUnauthorized, 
           <Route path="*" element={<Navigate to="/library" replace />} />
         </Routes>
       </WorkspaceSessionContext.Provider>
-    </QueryClientProvider>
+    </Provider>
   );
 }

@@ -1,16 +1,12 @@
 import { useState } from 'react';
-import { useApiQuery } from '../../api/query';
+import { useApiResource } from '../../api/query';
 import { pagesPreview } from '../../app/runtime';
 import { sampleCatalog } from '../../preview/sample-data';
-import { getCatalog } from '../capture/api';
-import { useWorkspaceSession } from '../auth/workspace-session';
+import { useGetCatalogQuery } from '../capture/api';
 import { themes, usePreferences, type Theme } from './preferences';
 
 export function useCaptureLanguages(enabled = true) {
-  const { onUnauthorized } = useWorkspaceSession();
-  const { resource, retry } = useApiQuery({
-    key: ['catalog'], load: getCatalog, enabled: enabled && !pagesPreview, onUnauthorized,
-  });
+  const { resource, retry } = useApiResource(useGetCatalogQuery(undefined, { skip: pagesPreview || !enabled }));
   const languages = pagesPreview ? sampleCatalog.languages : resource.status === 'ready' ? resource.data.languages : [];
   return { languages, resource, retry };
 }

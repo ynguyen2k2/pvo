@@ -1,13 +1,18 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Navigate, useLocation } from 'react-router';
-import { checkSession, signIn, signOut, type Session } from '../features/auth/api';
+import { authApi, loginSchema, signIn, type Session } from '../features/auth/api';
 import { AccessPage, type AccessState } from '../features/auth/AccessPage';
 import { WorkspaceRoutes } from './WorkspaceRoutes';
 import { workspacePath } from './routes';
+import { clearWorkspace, createAppStore, type AppStore } from './store';
 
 type Access =
   | { state: AccessState }
-  | { state: 'signed-in'; session: Session };
+  | { state: 'signed-in'; ownerId: string; store: AppStore };
+
+function signedIn(session: Session): Access {
+  return { state: 'signed-in', ownerId: session.ownerId, store: createAppStore({ csrf: session.csrfToken }) };
+}
 
 export function App() {
   const location = useLocation();
@@ -16,19 +21,33 @@ export function App() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const focusAfterAction = useRef(false);
+  const loginRequest = useRef<AbortController | null>(null);
+  const signingOut = useRef(false);
+
+  useEffect(() => () => loginRequest.current?.abort(), []);
 
   useEffect(() => {
-    const controller = new AbortController();
-    checkSession(controller.signal).then((session) => {
-      if (controller.signal.aborted) return;
-      setAccess(session ? { state: 'signed-in', session } : { state: 'signed-out' });
-    }).catch(() => {
-      if (!controller.signal.aborted) setAccess({ state: 'unavailable' });
+    const store = createAppStore();
+    const lookup = store.dispatch(authApi.endpoints.getSession.initiate(undefined, { subscribe: false }));
+    let active = true;
+    void lookup.then(result => {
+      if (!active) return;
+      if (result.data) setAccess(signedIn(result.data));
+      else if (result.error && 'status' in result.error && result.error.status === 401) {
+        setAccess({ state: 'signed-out' });
+      } else {
+        setAccess({ state: 'unavailable' });
+      }
+      clearWorkspace(store);
     });
-    return () => controller.abort();
+    return () => {
+      active = false;
+      clearWorkspace(store);
+    };
   }, [attempt]);
 
   const onUnauthorized = useCallback(() => {
+    if (signingOut.current) return;
     focusAfterAction.current = true;
     setAccess({ state: 'signed-out' });
     setMessage('Your session expired. Sign in again.');
@@ -38,73 +57,84 @@ export function App() {
     focusAfterAction.current = true;
     setMessage('');
     setAccess({ state: 'checking' });
-    setAttempt((previous) => previous + 1);
+    setAttempt(previous => previous + 1);
   }
 
   async function login(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy) return;
+    if (loginRequest.current) return;
     const form = event.currentTarget;
     const values = new FormData(form);
-    const username = values.get('username');
-    const password = values.get('password');
+    const credentials = loginSchema.safeParse({ username: values.get('username'), password: values.get('password') });
     const passwordField = form.elements.namedItem('password');
-    if (typeof username !== 'string' || typeof password !== 'string' || !(passwordField instanceof HTMLInputElement)) return;
+    if (!(passwordField instanceof HTMLInputElement)) return;
+    if (!credentials.success) {
+      setMessage('Enter your username and password.');
+      return;
+    }
 
+    const controller = new AbortController();
+    loginRequest.current = controller;
     setBusy(true);
     setMessage('');
     try {
-      const result = await signIn({ username, password });
-      if (result.session) {
+      const result = await signIn(credentials.data, controller.signal);
+      if (controller.signal.aborted) return;
+      if ('data' in result) {
         focusAfterAction.current = true;
-        setAccess({ state: 'signed-in', session: result.session });
-      } else if (result.status === 401) {
+        setAccess(signedIn(result.data));
+      } else if (result.error.status === 401) {
         setMessage('Username or password not accepted.');
         passwordField.focus();
-      } else if (result.status === 429) {
+      } else if (result.error.status === 429) {
         setMessage('Too many attempts. Try again later.');
         passwordField.focus();
-      } else {
+      } else if (typeof result.error.status === 'number') {
         setMessage('Sign-in is temporarily unavailable.');
         passwordField.focus();
+      } else {
+        focusAfterAction.current = true;
+        setAccess({ state: 'unavailable' });
+        setMessage('Sign-in could not be confirmed.');
       }
-    } catch {
-      focusAfterAction.current = true;
-      setAccess({ state: 'unavailable' });
-      setMessage('Sign-in could not be confirmed.');
     } finally {
       passwordField.value = '';
-      setBusy(false);
+      loginRequest.current = null;
+      if (!controller.signal.aborted) setBusy(false);
     }
   }
 
   async function logout() {
-    if (access.state !== 'signed-in' || busy) return;
+    if (access.state !== 'signed-in' || signingOut.current) return;
+    signingOut.current = true;
     setBusy(true);
     setMessage('');
+    const logoutRequest = access.store.dispatch(authApi.endpoints.logout.initiate(undefined, { track: false }));
     try {
-      const result = await signOut(access.session);
-      if (result === 'signed-out') {
+      const result = await logoutRequest;
+      const error = result.error;
+      if (!error || ('status' in error && error.status === 401)) {
         focusAfterAction.current = true;
         setAccess({ state: 'signed-out' });
-      } else if (result === 'check-session') {
+      } else if ('status' in error && error.status === 403 && error.code === 'CSRF_FAILED') {
         focusAfterAction.current = true;
         setAccess({ state: 'unavailable' });
         setMessage('Your session changed. Check your session before signing out again.');
       } else {
+        if (!('status' in error) || typeof error.status !== 'number') {
+          focusAfterAction.current = true;
+          setAccess({ state: 'unavailable' });
+        }
         setMessage('Sign-out could not be confirmed.');
       }
-    } catch {
-      focusAfterAction.current = true;
-      setAccess({ state: 'unavailable' });
-      setMessage('Sign-out could not be confirmed.');
     } finally {
+      signingOut.current = false;
       setBusy(false);
     }
   }
 
   if (access.state === 'signed-in') {
-    return <WorkspaceRoutes session={access.session} signingOut={busy} message={message}
+    return <WorkspaceRoutes key={access.ownerId} store={access.store} signingOut={busy} message={message}
       onSignOut={logout} onUnauthorized={onUnauthorized} />;
   }
 
